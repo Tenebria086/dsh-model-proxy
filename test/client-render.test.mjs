@@ -16,14 +16,15 @@ globalThis.window = {
 }
 await import('../client.js')
 
-function mount(form, runtime = React) {
+function mount(form, runtime = React, connection) {
   const plugin = registration.factory(name => {
     if (name === 'react') return runtime
     throw new Error(`unexpected browser module: ${name}`)
   })
-  assert.deepEqual(plugin.inject, ['slots', 'locale', 'configForms'])
+  assert.deepEqual(plugin.inject, ['slots', 'locale', 'configForms', 'connection'])
   let slot
   const ctx = {
+    connection,
     effect: callback => {
       callback()
     },
@@ -127,7 +128,7 @@ const rule = (match, port = 44428) => ({ match, mode: 'proxy', host: '127.0.0.1'
 const loading = { status: 'loading', writable: false }
 
 // Run the real section and its effects without a browser or DOM dependency.
-function openSection(initialSnapshot, storage = new Map()) {
+function openSection(initialSnapshot, storage = new Map(), rpc) {
   globalThis.window.sessionStorage = {
     getItem: key => storage.get(key) ?? null,
     setItem: (key, value) => storage.set(key, value),
@@ -169,7 +170,10 @@ function openSection(initialSnapshot, storage = new Map()) {
   let scheduled
   let effects
   let tree
-  const hooks = []
+  let hooks
+  let instances = new Map()
+  let rendered
+  let nextId = 0
   function memo(factory, deps) {
     const index = cursor++
     const prior = hooks[index]
@@ -180,10 +184,12 @@ function openSection(initialSnapshot, storage = new Map()) {
   }
   const runtime = {
     createElement: React.createElement,
-    useCallback: callback => callback,
+    Fragment: React.Fragment,
+    useCallback: (callback, deps) => memo(() => callback, deps),
     useSyncExternalStore: (_subscribe, read) => read(),
     useMemo: memo,
     useRef: current => memo(() => ({ current }), []),
+    useId: () => memo(() => 'test-' + nextId++, []),
     useState(initial) {
       const state = memo(() => ({ value: typeof initial === 'function' ? initial() : initial }), [])
       return [state.value, update => {
@@ -205,14 +211,34 @@ function openSection(initialSnapshot, storage = new Map()) {
       }, deps)
     },
   }
-  const { slot } = mount(form, runtime)
+  const connection = typeof rpc === 'function' ? { rpc: { call: rpc } } : rpc
+  const { slot } = mount(form, runtime, connection)
+
+  function expand(node, path) {
+    if (Array.isArray(node)) return node.map((child, i) => expand(child, path + '/' + (child?.key ?? i)))
+    if (!React.isValidElement(node)) return node
+    if (typeof node.type !== 'function') {
+      return node.props.children === undefined ? node : React.cloneElement(node, {}, expand(node.props.children, path + '/child'))
+    }
+    const prior = instances.get(path)
+    const instance = prior?.type === node.type ? prior : { type: node.type, hooks: [] }
+    rendered.set(path, instance)
+    hooks = instance.hooks
+    cursor = 0
+    return expand(node.type(node.props), path + '/render')
+  }
 
   function render() {
     for (let pass = 0; pass < 10; pass += 1) {
-      cursor = 0
       scheduled = false
       effects = []
-      tree = slot.component({ t: key => key, form })
+      rendered = new Map()
+      const props = { t: key => key, ...(slot.options.inject?.() ?? { form }) }
+      tree = expand(React.createElement(slot.component, props), 'root')
+      for (const [path, instance] of instances) {
+        if (rendered.get(path) !== instance) for (const hook of instance.hooks) hook.value?.cleanup?.()
+      }
+      instances = rendered
       for (const effect of effects) effect()
       if (!scheduled) return
     }
@@ -227,14 +253,27 @@ function openSection(initialSnapshot, storage = new Map()) {
 
   const elements = () => flatten(tree)
   const button = label => elements().find(node => node.type === 'button' && node.props.children === label)
+  const field = field => elements().find(node => node.props['data-field'] === field)
+  function startClick(label) {
+    const target = button(label)
+    assert.ok(target, 'expected an available ' + label + ' button')
+    assert.notEqual(target.props.disabled, true, 'expected ' + label + ' to be enabled')
+    const task = target.props.onClick()
+    render()
+    return task
+  }
   render()
   return {
     storage,
     writes,
     button,
-    field: field => elements().find(node => node.props['data-field'] === field),
+    field,
     actions: action => elements().filter(node => node.props['data-action'] === action),
     shows: label => elements().some(node => node.props.children === label),
+    text: () => elements().flatMap(node => [node.props.children].flat().filter(child => typeof child === 'string')).join(' '),
+    choices: input => {
+      return flatten(field(input)).filter(node => node.type === 'option' && node.props.value).map(node => node.props.value)
+    },
     update(next) {
       snapshot = next
       render()
@@ -243,14 +282,18 @@ function openSection(initialSnapshot, storage = new Map()) {
       nextMutationSnapshot = next
     },
     async click(label) {
-      const target = button(label)
-      assert.ok(target, 'expected an available ' + label + ' button')
-      assert.equal(target.props.disabled, false, 'expected ' + label + ' to be enabled')
-      await target.props.onClick()
+      await startClick(label)
       render()
     },
-    edit(field, value) {
-      elements().find(node => node.props['data-field'] === field).props.onChange({ target: { value } })
+    startClick,
+    async flush() {
+      await new Promise(resolve => setImmediate(resolve))
+      render()
+    },
+    edit(name, value) {
+      const target = field(name)
+      assert.ok(target, 'expected field ' + name)
+      target.props.onChange({ target: { value } })
       render()
     },
   }
@@ -369,4 +412,198 @@ test('invalid port text remains visible and cannot be saved as a different port'
     assert.equal(editor.shows('invalidPort'), true)
     assert.deepEqual(editor.writes, [])
   }
+})
+
+function rpcRecorder(replies) {
+  const calls = []
+  return {
+    calls,
+    call: async (namespace, method, payload, signal) => {
+      assert.equal(namespace, '/model-proxy')
+      assert.ok(signal instanceof AbortSignal)
+      calls.push({ method, payload, signal })
+      const reply = replies[method]
+      assert.ok(reply, 'unexpected RPC method ' + method)
+      return typeof reply === 'function' ? reply(payload, signal) : reply
+    },
+  }
+}
+
+const ok = value => ({ ok: true, value })
+const defaultRoute = { mode: 'default', index: null, match: null, proxyUrl: null }
+
+test('the model catalog supplies dropdown choices and can add an exact slash-separated model as a draft', async () => {
+  const rpc = rpcRecorder({ catalog: ok({ providers: [{ id: 'openrouter', name: 'OpenRouter', models: [
+    { id: 'anthropic/claude', name: 'Claude' },
+  ], unavailable: false }], truncated: false }) })
+  const editor = openSection(readySnapshot([rule('openrouter')]), new Map(), rpc.call)
+  await editor.click('catalogLoad')
+  assert.equal(editor.field('preview-provider').type, 'select')
+  assert.deepEqual(editor.choices('preview-provider'), ['openrouter'])
+  editor.edit('preview-provider', 'openrouter')
+  assert.deepEqual(editor.choices('preview-model'), ['anthropic/claude'])
+  assert.equal(editor.field('preview-model').type, 'select')
+  editor.edit('preview-model', 'anthropic/claude')
+  await editor.click('previewAdd')
+  assert.equal(editor.field('match').props.value, 'openrouter/anthropic/claude')
+  assert.deepEqual(editor.writes, [])
+  assert.deepEqual(rpc.calls.map(call => [call.method, call.payload]), [['catalog', {}]])
+})
+
+test('a loaded catalog can switch to manual inputs without losing or replacing a custom ID', async () => {
+  const rpc = rpcRecorder({ catalog: ok({ providers: [{ id: 'openai', name: 'OpenAI', models: [
+    { id: 'catalog-model', name: 'Listed' },
+  ] }] }), preview: ok(defaultRoute) })
+  const editor = openSection(readySnapshot([]), new Map(), rpc.call)
+  await editor.click('catalogLoad')
+  editor.edit('preview-provider', 'openai')
+  await editor.click('enterIds')
+  assert.equal(editor.field('preview-model').type, 'input')
+  editor.edit('preview-model', 'custom/gpt')
+  await editor.click('chooseIds')
+  assert.equal(editor.field('preview-model').props.value, 'custom/gpt')
+  assert.ok(editor.choices('preview-model').includes('custom/gpt'))
+  await editor.click('runPreview')
+  assert.equal(rpc.calls.at(-1).payload.model, 'custom/gpt')
+})
+
+test('route preview sends a manual ID and distinguishes saved rules from an unsaved draft', async () => {
+  const rpc = rpcRecorder({ preview: payload => ok(payload.rules ? {
+    mode: 'proxy', index: 0, match: 'custom/team/*', proxyUrl: 'http://127.0.0.1:1234',
+  } : defaultRoute) })
+  const editor = openSection(readySnapshot([rule('openai')]), new Map(), rpc.call)
+  editor.edit('match', 'custom/team/*')
+  editor.edit('port', ' 1234 ')
+  editor.edit('preview-provider', ' custom ')
+  editor.edit('preview-model', 'team/example')
+  await editor.click('runPreview')
+  assert.deepEqual(rpc.calls[0].payload, {
+    provider: 'custom', model: 'team/example',
+    rules: [{ match: 'custom/team/*', mode: 'proxy', host: '127.0.0.1', port: '1234' }],
+  })
+  assert.match(editor.text(), /custom\/team\/\*/)
+  assert.match(editor.text(), /127\.0\.0\.1:1234/)
+  editor.edit('preview-source', 'effective')
+  assert.doesNotMatch(editor.text(), /127\.0\.0\.1:1234/)
+  await editor.click('runPreview')
+  assert.deepEqual(rpc.calls[1].payload, { provider: 'custom', model: 'team/example' })
+  assert.match(editor.text(), /routeDefault/)
+  assert.deepEqual(editor.writes, [])
+})
+
+test('catalog choices preserve the original provider and model IDs', async () => {
+  const rpc = rpcRecorder({ catalog: ok({ providers: [{ id: ' edge ', name: 'Edge', models: [{ id: ' team/model ', name: 'Model' }],
+    unavailable: false }], truncated: false }), preview: ok(defaultRoute) })
+  const editor = openSection(readySnapshot([]), new Map(), rpc.call)
+  await editor.click('catalogLoad')
+  editor.edit('preview-provider', ' edge ')
+  assert.deepEqual(editor.choices('preview-model'), [' team/model '])
+  editor.edit('preview-model', ' team/model ')
+  await editor.click('runPreview')
+  assert.deepEqual(rpc.calls[1].payload, { provider: ' edge ', model: ' team/model ' })
+  assert.equal(editor.button('previewAdd').props.disabled, true)
+})
+
+test('changing preview inputs aborts a request and hides its late result', async () => {
+  let finish
+  const rpc = rpcRecorder({ preview: payload => payload.model === 'old' ? new Promise(resolve => { finish = resolve }) : ok(defaultRoute) })
+  const editor = openSection(readySnapshot([]), new Map(), rpc.call)
+  editor.edit('preview-provider', 'openai')
+  editor.edit('preview-model', 'old')
+  const pending = editor.startClick('runPreview')
+  assert.equal(editor.shows('previewRunning'), true)
+  editor.edit('preview-model', 'new')
+  assert.equal(rpc.calls[0].signal.aborted, true)
+  await editor.click('runPreview')
+  finish(ok({ mode: 'direct', index: 0, match: 'obsolete', proxyUrl: null }))
+  await pending
+  await editor.flush()
+  assert.match(editor.text(), /routeDefault/)
+  assert.doesNotMatch(editor.text(), /obsolete/)
+})
+
+test('testing a proxy uses the unsaved endpoint and presents Host feedback without saving it', async () => {
+  const rpc = rpcRecorder({ probe: ok({ ok: true, code: 'connected', latencyMs: 42 }) })
+  const editor = openSection(readySnapshot([rule('openai')]), new Map(), rpc.call)
+  editor.edit('host', ' 127.0.0.1 ')
+  editor.edit('port', '12345')
+  await editor.click('probeStart')
+  assert.deepEqual(rpc.calls.map(call => [call.method, call.payload]), [['probe', { host: '127.0.0.1', port: 12345 }]])
+  assert.match(editor.text(), /probe_connected/)
+  assert.match(editor.text(), /42/)
+  assert.deepEqual(editor.writes, [])
+  editor.edit('port', '-1')
+  assert.equal(editor.button('probeStart').props.disabled, true)
+  assert.doesNotMatch(editor.text(), /probe_connected/)
+})
+
+test('recent routing logs load only when opened and support refresh and clear', async () => {
+  const entry = { id: 1, time: 1700000000000, provider: 'openai', model: 'demo-model', mode: 'proxy', index: 0,
+    match: 'openai', proxyUrl: 'http://127.0.0.1:44428', status: 'success', durationMs: 17 }
+  const rpc = rpcRecorder({ logs: ok({ entries: [entry], capacity: 100 }), clear: ok({ entries: [], capacity: 100 }) })
+  const editor = openSection(readySnapshot([]), new Map(), rpc.call)
+  assert.deepEqual(rpc.calls, [])
+  await editor.click('logsOpen')
+  assert.match(editor.text(), /demo-model/)
+  assert.match(editor.text(), /logSuccess/)
+  assert.match(editor.text(), /127\.0\.0\.1:44428/)
+  await editor.click('logsRefresh')
+  await editor.click('logsClear')
+  assert.equal(editor.shows('logsEmpty'), true)
+  assert.deepEqual(rpc.calls.map(call => call.method), ['logs', 'logs', 'clear'])
+  await editor.click('logsClose')
+  assert.equal(editor.shows('logsEmpty'), false)
+})
+
+test('failed routing logs can be retried and closing pending logs aborts the request', async () => {
+  let finish
+  const rpc = rpcRecorder({ logs: () => rpc.calls.length === 1 ? { ok: false, error: { code: 'unavailable' } }
+    : new Promise(resolve => { finish = resolve }) })
+  const editor = openSection(readySnapshot([]), new Map(), rpc.call)
+  await editor.click('logsOpen')
+  assert.equal(editor.shows('rpcError'), true)
+  const pending = editor.startClick('logsRefresh')
+  assert.equal(editor.shows('logsLoading'), true)
+  await editor.click('logsClose')
+  assert.equal(rpc.calls[1].signal.aborted, true)
+  finish(ok({ entries: [], capacity: 100 }))
+  await pending
+  await editor.flush()
+  assert.equal(editor.shows('logsEmpty'), false)
+})
+
+test('routing tools can be inspected in a read-only form while adding rules stays disabled', () => {
+  const editor = openSection(readySnapshot([rule('openai')], { writable: false }), new Map(), async () => ok(defaultRoute))
+  editor.edit('preview-provider', 'openai')
+  editor.edit('preview-model', 'model')
+  assert.equal(editor.button('previewAdd').props.disabled, true)
+  assert.notEqual(editor.button('runPreview').props.disabled, true)
+  assert.notEqual(editor.button('probeStart').props.disabled, true)
+})
+
+test('missing RPC connection leaves rule editing available and shows an unavailable status', async () => {
+  const editor = openSection(readySnapshot([rule('openai')]))
+  assert.equal(editor.shows('rpcUnavailable'), true)
+  editor.edit('port', '12345')
+  await editor.click('save')
+  assert.equal(editor.writes[0].operations[0].value[0].port, 12345)
+})
+
+test('a Host disconnect aborts diagnostics while keeping the draft editor usable', async () => {
+  let finish
+  let state = 'connected'
+  const rpc = rpcRecorder({ probe: () => new Promise(resolve => { finish = resolve }) })
+  const connection = { rpc: { call: rpc.call }, state: { getSnapshot: () => state, subscribe: () => () => {} } }
+  const editor = openSection(readySnapshot([rule('openai')]), new Map(), connection)
+  const pending = editor.startClick('probeStart')
+  state = 'disconnected'
+  await editor.flush()
+  assert.equal(rpc.calls[0].signal.aborted, true)
+  assert.equal(editor.shows('rpcUnavailable'), true)
+  finish(ok({ ok: true, code: 'connected', latencyMs: 5 }))
+  await pending
+  await editor.flush()
+  assert.doesNotMatch(editor.text(), /probe_connected/)
+  editor.edit('port', '1234')
+  assert.equal(editor.button('save').props.disabled, false)
 })

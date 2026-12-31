@@ -1,6 +1,6 @@
 {
   "name": "dsh-model-proxy",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "description": "Route DSH model requests through per-provider or per-model HTTP proxy ports, configurable in Settings.",
   "type": "module",
@@ -30,6 +30,7 @@
       "platform": "web",
       "immediately": true,
       "inject": [
+        "@deepseek-ai/dsh-client-connection",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-settings"
       ]

@@ -52,6 +52,9 @@ export function parseMatch(match) {
  */
 export function buildProxyUrl(host, port) {
   const rawHost = String(host ?? '').trim()
+  if (typeof port !== 'number' && (typeof port !== 'string' || !/^\d+$/.test(port.trim()))) {
+    throw new Error('invalid proxy port')
+  }
   const portNumber = Number(port)
   if (rawHost === '' || /[\s/@?#\\]/.test(rawHost)) throw new Error('invalid proxy host')
   if (!Number.isInteger(portNumber) || portNumber < 1 || portNumber > MAX_PORT) {
@@ -81,24 +84,25 @@ export function compileRules(rules) {
   const invalid = []
   if (!Array.isArray(rules)) throw new TypeError('model-proxy: rules must be an array')
   for (const [index, raw] of rules.entries()) {
+    const expression = typeof raw?.match === 'string' ? raw.match.trim() : ''
     // An unreadable match has unknown scope. On initial load there is no
     // previous good snapshot, so keep earlier matches but never skip this row.
     const block = (reason, match = parseMatch('*')) => {
       invalid.push({ index, reason })
-      compiled.push({ mode: 'blocked', match, index })
+      compiled.push({ mode: 'blocked', match, index, expression })
     }
     if (raw === null || typeof raw !== 'object') {
       block('rule is not an object')
       continue
     }
-    const match = parseMatch(raw.match)
+    const match = parseMatch(expression)
     if (match === undefined) {
       block('empty or malformed match')
       continue
     }
     const mode = raw.mode ?? 'proxy'
     if (mode === 'direct') {
-      compiled.push({ mode: 'direct', match })
+      compiled.push({ mode: 'direct', match, index, expression })
       continue
     }
     if (mode !== 'proxy') {
@@ -112,9 +116,19 @@ export function compileRules(rules) {
       block(error instanceof Error ? error.message : String(error), match)
       continue
     }
-    compiled.push({ mode: 'proxy', match, proxyUrl })
+    compiled.push({ mode: 'proxy', match, proxyUrl, index, expression })
   }
   return { rules: compiled.filter(rule => rule.mode !== 'blocked'), routes: compiled, invalid }
+}
+
+/** Return only the fields shared by rule previews and the request history. */
+export function describeRoute(rule) {
+  return {
+    mode: rule?.mode ?? 'default',
+    index: rule?.index ?? null,
+    match: rule?.expression || null,
+    proxyUrl: rule?.proxyUrl ?? null,
+  }
 }
 
 /**

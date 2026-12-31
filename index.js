@@ -10,6 +10,8 @@ import Schema from '@deepseek-ai/schemastery'
 import { compileRules, selectRule } from './src/rules.js'
 import { ProxyRouter } from './src/router.js'
 import { PiTransport } from './src/pi-transport.js'
+import { RouteHistory } from './src/history.js'
+import { mountDiagnostics } from './src/diagnostics.js'
 
 /** Validated configuration for the `model-proxy` row. */
 export const Config = Schema.object({
@@ -42,10 +44,14 @@ export function apply(ctx, config) {
   const logger = ctx.logger('model-proxy')
   const router = new ProxyRouter()
   const transport = new PiTransport(router)
+  const history = new RouteHistory()
 
   ctx.effect(() => {
     router.install()
-    return () => router.uninstall(() => transport.dispose())
+    return () => {
+      history.clear()
+      return router.uninstall(() => transport.dispose())
+    }
   }, 'dsh-model-proxy: routing dispatcher')
 
   // Cordis validates a volatile candidate before publishing its references.
@@ -76,10 +82,12 @@ export function apply(ctx, config) {
   }
 
   ctx.on('loader/volatile-update', () => { currentRules() })
+  mountDiagnostics(ctx, currentRules, history)
 
   // Return a normal terminal chunk so the session can display the failure
   // without retrying a provider or invoking the underlying network adapter.
-  function blocked(detail) {
+  function blocked(options, rule, detail) {
+    history.blocked(options, rule)
     const message = 'model-proxy: ' + detail
     logger.warn(message)
     return (async function* () {
@@ -92,25 +100,25 @@ export function apply(ctx, config) {
     try {
       rule = selectRule(currentRules(), options.provider, options.model)
     } catch {
-      return blocked('无法读取或匹配代理规则，请检查插件配置。')
+      return blocked(options, rule, '无法读取或匹配代理规则，请检查插件配置。')
     }
-    if (!rule && !router.currentRule()) return next()
-    if (rule?.mode === 'blocked') return blocked(`第 ${rule.index + 1} 条规则无效，请检查匹配式、代理地址和端口。`)
+    if (!rule && !router.currentRule()) return history.track(options, rule, next)
+    if (rule?.mode === 'blocked') return blocked(options, rule, `第 ${rule.index + 1} 条规则无效，请检查匹配式、代理地址和端口。`)
 
     let agent
     if (rule) {
-      if (!router.isActive()) return blocked('网络分发器已被替换，请检查其他代理插件。')
+      if (!router.isActive()) return blocked(options, rule, '网络分发器已被替换，请检查其他代理插件。')
       try {
         if (!transport.ensure(this, options.provider)) {
-          return blocked('当前 DSH 适配器无法隔离该模型的网络连接，请检查版本。')
+          return blocked(options, rule, '当前 DSH 适配器无法隔离该模型的网络连接，请检查版本。')
         }
         agent = router.agentFor(rule)
       } catch {
-        return blocked('无法初始化指定的网络路由，请检查代理规则和 DSH 版本。')
+        return blocked(options, rule, '无法初始化指定的网络路由，请检查代理规则和 DSH 版本。')
       }
     }
     // An unmatched nested request must clear its parent's store during both
     // stream construction and lazy iteration.
-    return router.wrapIterable(router.runWithAgent(agent, next), agent)
+    return history.track(options, rule, () => router.wrapIterable(router.runWithAgent(agent, next), agent))
   })
 }

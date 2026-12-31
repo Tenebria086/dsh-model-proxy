@@ -121,11 +121,22 @@ test('Host routing over real CONNECT tunnels with an existing default proxy', { 
   ]
   let live = Config({ rules }).rules.get()
   const hooks = new Map()
+  let handle
   apply({
     on: (name, callback) => hooks.set(name, callback),
     effect: install => { dispose = install() },
+    inject: (_names, setup) => setup({
+      connection: { rpc: { handle: (_name, listener) => { handle = listener } } },
+      effect: install => t.after(install()),
+    }),
     logger: () => ({ warn: message => assert.fail(message) }),
   }, { rules: { get: () => live } })
+
+  async function rpc(method, payload = {}) {
+    const result = await handle(method, payload, new AbortController().signal, { principal: { kind: 'owner' } })
+    assert.ok(result.ok)
+    return result.value
+  }
 
   const request = async () => {
     const response = await fetch(endpoint, { signal: AbortSignal.timeout(5000) })
@@ -138,6 +149,25 @@ test('Host routing over real CONNECT tunnels with an existing default proxy', { 
   await t.test('concurrent requests, direct override, and an unmatched request stay isolated', async () => {
     const actual = await Promise.all(Array.from({ length: 20 }, () => Promise.all(['a', 'b', 'd', 'none'].map(read))))
     for (const row of actual) assert.deepEqual(row, ['A', 'B', 'direct', 'default'])
+  })
+
+  await t.test('previews and all 80 log entries agree with the observed tunnel choices', async () => {
+    const { entries } = await rpc('logs')
+    assert.equal(entries.length, 80)
+    for (const [model, mode, index, port] of [
+      ['a', 'proxy', 0, a], ['b', 'proxy', 1, b], ['d', 'direct', 2], ['none', 'default', null],
+    ]) {
+      const preview = await rpc('preview', { provider: 'route', model })
+      assert.equal(preview.index, index)
+      assert.equal(preview.mode, mode)
+      assert.equal(preview.proxyUrl, port ? 'http://' + host + ':' + port : null)
+      const matching = entries.filter(row => row.model === model)
+      assert.equal(matching.length, 20)
+      for (const row of matching) {
+        assert.equal(row.status, 'success')
+        for (const key of ['index', 'mode', 'match', 'proxyUrl']) assert.equal(row[key], preview[key])
+      }
+    }
   })
 
   await t.test('an unmatched nested stream does not inherit the outer route', async () => {
@@ -154,6 +184,7 @@ test('Host routing over real CONNECT tunnels with an existing default proxy', { 
     hits.length = 0
     await assert.rejects(read('fail'), /fetch failed/)
     assert.deepEqual(hits, [])
+    assert.equal((await rpc('logs')).entries[0].status, 'error')
   })
 
   await t.test('a cached WSS session stays available only to unmatched Codex requests', async () => {
@@ -188,6 +219,7 @@ test('Host routing over real CONNECT tunnels with an existing default proxy', { 
   })
 
   await t.test('a stream already selected on A survives changing a rule to B and then direct', async () => {
+    await rpc('clear')
     const old = call('a')
     for (const [rule, expected] of [[{ port: b }, 'B'], [{ mode: 'direct' }, 'direct']]) {
       live = Config({ rules: [{ match: 'route/a', ...rule }] }).rules.get()
@@ -196,5 +228,8 @@ test('Host routing over real CONNECT tunnels with an existing default proxy', { 
     }
     assert.deepEqual(await Array.fromAsync(old), ['A'])
     assert.equal(await request(), 'default')
+    assert.deepEqual((await rpc('logs')).entries.map(row => row.proxyUrl), [
+      null, 'http://' + host + ':' + b, 'http://' + host + ':' + a,
+    ])
   })
 })

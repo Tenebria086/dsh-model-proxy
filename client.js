@@ -13,12 +13,14 @@ window.__ModuleLoader__.load({
 
     const NS = 'modelProxy'
     const ENTRY_ID = 'model-proxy'
+    const RPC_PATH = '/model-proxy'
     const DRAFT_KEY = 'dsh-model-proxy:draft:v1'
 
     const zh = {
       nav: '模型代理',
       title: '模型代理端口',
-      intro: '按提供商或模型为 DSH 的模型推理请求指定不同的 HTTP 代理端口。',
+      intro: '按顺序匹配提供商或模型，首条命中的规则生效。未匹配时沿用 DSH 的网络设置。',
+      guide: '匹配语法与网络说明',
       note: '支持 HTTP 代理和 mixed 端口，未命中的请求沿用 DSH 原有网络设置。命中规则的 Codex 请求使用 SSE，避免复用旧连接。规则不适用于模型列表发现和独立登录，推理期间触发的 OAuth 刷新可能遵循规则。严格保护始终开启，命中的规则无法应用时会报告错误，避免请求经默认网络发出。',
       columnMatch: '匹配',
       columnMode: '方式',
@@ -66,12 +68,67 @@ window.__ModuleLoader__.load({
       externalChanged: '规则已在别处更新，或草稿缺少原始配置记录。保存前需要确认覆盖当前规则，放弃更改可载入当前规则。',
       usingDefault: '当前使用包内默认规则',
       customized: '当前为自定义规则',
+      previewTitle: '路由预览',
+      previewHint: '加载目录后可选择模型，也可以直接填写 ID。预览不会发起推理请求。',
+      enterIds: '手动输入',
+      chooseIds: '从目录选择',
+      chooseProvider: '选择提供商',
+      chooseModel: '选择模型',
+      previewProvider: '提供商 ID',
+      previewModel: '模型 ID',
+      previewSource: '规则来源',
+      previewEffective: '已生效规则',
+      previewDraft: '未保存草稿',
+      runPreview: '预览路由',
+      previewRunning: '正在预览…',
+      previewAdd: '添加精确规则',
+      catalogLoad: '加载模型目录',
+      catalogLoading: '正在读取模型目录…',
+      catalogRefresh: '刷新模型目录',
+      catalogEmpty: '目录中没有提供商，仍可手动输入 ID。',
+      catalogUnavailable: '该提供商的模型列表暂不可用，可以手动输入模型 ID。',
+      catalogTruncated: '目录仅显示部分模型，也可以手动输入 ID。',
+      routeDefault: '沿用 DSH 网络设置',
+      routeBlocked: '已阻断',
+      routeRule: '规则',
+      rpcUnavailable: '当前没有 Host 连接，暂时无法使用路由工具。',
+      rpcError: '请求未完成，请重试。',
+      probeStart: '测试代理',
+      probeRunning: '正在测试…',
+      probeHint: '由 Host 测试能否通过代理连接 api.openai.com:443，超时 5 秒，无需密钥。',
+      probe_connected: '代理已接受到 api.openai.com:443 的隧道请求',
+      probe_refused: '连接被拒绝',
+      probe_unreachable: '无法连接代理',
+      probe_timeout: '连接超时',
+      probe_auth: '代理要求认证',
+      probe_rejected: '代理拒绝隧道请求',
+      probe_protocol: '代理响应格式错误',
+      probe_cancelled: '测试已取消',
+      probe_not_allowed: '只允许测试本地回环地址及已保存的代理。',
+      probe_busy: '已有测试在进行，请重试。',
+      milliseconds: '毫秒',
+      logsTitle: '近期路由日志',
+      logsHint: '仅在内存中记录推理请求的选路和状态，不保存对话内容。最终出口由代理规则决定。',
+      logsOpen: '展开日志',
+      logsClose: '收起日志',
+      logsRefresh: '刷新',
+      logsClear: '清空日志',
+      logsLoading: '正在读取日志…',
+      logsClearing: '正在清空日志…',
+      logsEmpty: '暂无路由记录。',
+      logsCapacity: '条记录上限',
+      logPending: '进行中',
+      logSuccess: '成功',
+      logError: '失败',
+      logAborted: '已中止',
+      logBlocked: '已阻断',
     }
 
     const en = {
       nav: 'Model proxy',
       title: 'Model proxy ports',
-      intro: 'Route DSH model inference requests through different HTTP proxy ports by provider or model.',
+      intro: 'The first matching provider or model rule wins. Other requests keep the DSH network settings.',
+      guide: 'Matching syntax and network behavior',
       note: 'HTTP proxies and mixed ports are supported. Unmatched requests keep their existing DSH network settings. Matched Codex requests use SSE to avoid reusing an old connection. Model discovery and standalone sign-in use their usual routes. OAuth refreshes during inference may follow the rules. Strict protection is always on. If a matching rule cannot be applied, the request fails without falling back to the default network.',
       columnMatch: 'Match',
       columnMode: 'Mode',
@@ -119,6 +176,60 @@ window.__ModuleLoader__.load({
       externalChanged: 'The rules changed elsewhere, or the draft has no record of its original rules. Saving requires confirmation before replacing the current rules. Discard to load the current rules.',
       usingDefault: 'Using package defaults',
       customized: 'Using custom rules',
+      previewTitle: 'Route preview',
+      previewHint: 'Load the catalog to choose a model, or enter IDs directly. Previewing sends no inference request.',
+      enterIds: 'Enter IDs',
+      chooseIds: 'Choose from catalog',
+      chooseProvider: 'Select provider',
+      chooseModel: 'Select model',
+      previewProvider: 'Provider ID',
+      previewModel: 'Model ID',
+      previewSource: 'Rules to preview',
+      previewEffective: 'Active rules',
+      previewDraft: 'Unsaved draft',
+      runPreview: 'Preview route',
+      previewRunning: 'Previewing…',
+      previewAdd: 'Add exact rule',
+      catalogLoad: 'Load model catalog',
+      catalogLoading: 'Loading the model catalog…',
+      catalogRefresh: 'Refresh model catalog',
+      catalogEmpty: 'The catalog has no providers. You can enter an ID manually.',
+      catalogUnavailable: 'Model suggestions are unavailable for this provider. You can enter an ID manually.',
+      catalogTruncated: 'The catalog shows a partial list. You can also enter an ID manually.',
+      routeDefault: 'Use existing DSH network settings',
+      routeBlocked: 'Blocked',
+      routeRule: 'Rule',
+      rpcUnavailable: 'Connect to the Host to use the routing tools.',
+      rpcError: 'The request could not be completed. Try again.',
+      probeStart: 'Test proxy',
+      probeRunning: 'Testing…',
+      probeHint: 'The Host tests a connection through the proxy to api.openai.com:443. It times out after 5 seconds and uses no API key.',
+      probe_connected: 'Proxy accepted CONNECT to api.openai.com:443',
+      probe_refused: 'Connection refused',
+      probe_unreachable: 'Proxy unreachable',
+      probe_timeout: 'Connection timed out',
+      probe_auth: 'Proxy authentication required',
+      probe_rejected: 'Proxy rejected the tunnel',
+      probe_protocol: 'Unexpected proxy response',
+      probe_cancelled: 'Test cancelled',
+      probe_not_allowed: 'Only loopback addresses and saved proxies can be tested.',
+      probe_busy: 'A test is already running. Try again.',
+      milliseconds: 'ms',
+      logsTitle: 'Recent routing log',
+      logsHint: 'Routes and request status stay in memory. Chat content is excluded. The proxy determines the final exit.',
+      logsOpen: 'Show log',
+      logsClose: 'Hide log',
+      logsRefresh: 'Refresh',
+      logsClear: 'Clear log',
+      logsLoading: 'Loading the log…',
+      logsClearing: 'Clearing the log…',
+      logsEmpty: 'No routing entries yet.',
+      logsCapacity: 'entry limit',
+      logPending: 'In progress',
+      logSuccess: 'Succeeded',
+      logError: 'Failed',
+      logAborted: 'Aborted',
+      logBlocked: 'Blocked',
     }
 
     const CSS = `
@@ -128,6 +239,8 @@ window.__ModuleLoader__.load({
 .dmp-intro { margin: 0; color: var(--dsw-alias-label-primary); }
 .dmp-note { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
 .dmp-hints { display: flex; flex-direction: column; gap: 4px; }
+.dmp-guide summary { cursor: pointer; font-size: 13px; color: var(--dsw-alias-label-secondary); }
+.dmp-guide[open] summary { margin-bottom: 6px; }
 .dmp-hint { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
 .dmp-warning { margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-state-warn-primary); }
 .dmp-card { border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); overflow: hidden; }
@@ -176,6 +289,26 @@ window.__ModuleLoader__.load({
 .dmp-confirm-title { margin: 0; font-size: 14px; font-weight: 600; }
 .dmp-confirm-detail { margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
 .dmp-confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dmp-panel { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
+.dmp-panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.dmp-panel-title { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; }
+.dmp-preview-field { flex: 1 1 150px; }
+.dmp-preview-source { flex: 0 1 148px; }
+.dmp-preview-field select { text-overflow: ellipsis; }
+.dmp-route { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; overflow-wrap: anywhere; }
+.dmp-route code { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.dmp-preview-result { display: grid; gap: 4px; padding: 9px 12px; border-radius: 8px; background: var(--dsw-alias-bg-base); }
+.dmp-route > :first-child { font-weight: 600; }
+.dmp-log-meta [data-status="success"] { color: var(--dsw-alias-state-success-primary); }
+.dmp-log-meta [data-status="error"], .dmp-log-meta [data-status="blocked"] { color: var(--dsw-alias-state-error-primary); }
+.dmp-log-meta [data-status="pending"] { color: var(--dsw-alias-brand-primary); }
+.dmp-probe-result { flex-basis: 100%; overflow-wrap: anywhere; }
+.dmp-log-content { display: flex; flex-direction: column; gap: 8px; }
+.dmp-log-list { padding: 0; margin: 0; list-style: none; max-height: 340px; overflow-y: auto; }
+.dmp-log-entry { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid var(--dsw-alias-border-l1); overflow-wrap: anywhere; }
+.dmp-log-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-variant-numeric: tabular-nums; }
+.dmp-log-model { font-size: 13px; font-weight: 600; }
+.dmp-log-clear { color: var(--dsw-alias-state-error-primary); }
 `
 
     let nextRowKey = 0
@@ -268,13 +401,248 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'dmp-header' },
         h('h2', { className: 'dmp-title' }, props.t('title')),
         h('p', { className: 'dmp-intro' }, props.t('intro')),
-        h('p', { className: 'dmp-note' }, props.t('note')),
+        h('p', { className: 'dmp-note' }, props.t('effectiveHint')),
+      )
+    }
+
+    function normalizedDraft(rows) {
+      return rows.map(row => row.mode === 'direct'
+        ? { match: row.match.trim(), mode: 'direct' }
+        : { match: row.match.trim(), mode: 'proxy', host: row.host.trim(), port: row.port.trim() })
+    }
+
+    function useRpcTask(connection, scope = '') {
+      const available = typeof connection?.rpc?.call === 'function'
+      const [state, setState] = React.useState(null)
+      const active = React.useRef(null)
+
+      React.useEffect(() => {
+        setState(current => current?.connection === connection && current?.scope === scope ? current : null)
+        return () => {
+          active.current?.abort()
+          active.current = null
+        }
+      }, [connection, scope])
+
+      const run = React.useCallback(async (method, payload) => {
+        if (!available) return
+        active.current?.abort()
+        const controller = new AbortController()
+        active.current = controller
+        const request = { connection, scope, method }
+        const finish = (status, value) => {
+          if (active.current !== controller) return
+          active.current = null
+          setState(current => ({ ...request, status, value: status === 'success' ? value : current?.value }))
+        }
+        setState(current => ({ ...request, status: 'pending', value: current?.scope === scope && current?.connection === connection ? current?.value : undefined }))
+        try {
+          const response = await connection.rpc.call(RPC_PATH, method, payload, controller.signal)
+          if (response.ok) finish('success', response.value)
+          else finish('error')
+        } catch {
+          finish('error')
+        }
+      }, [available, connection, scope])
+
+      const result = state?.connection === connection && state?.scope === scope ? state : null
+      return { available, result, run }
+    }
+
+    function useDiagnosticConnection(connection) {
+      const state = connection?.state
+      const subscribe = React.useCallback(listener => state?.subscribe(listener) ?? (() => {}), [state])
+      const snapshot = React.useCallback(() => state?.getSnapshot(), [state])
+      const status = React.useSyncExternalStore(subscribe, snapshot, snapshot)
+      return state === undefined || status === 'connected' ? connection : undefined
+    }
+
+    const routeLabels = { proxy: 'modeProxy', direct: 'modeDirect', default: 'routeDefault', blocked: 'routeBlocked' }
+    const logStatuses = { pending: 'logPending', success: 'logSuccess', error: 'logError', aborted: 'logAborted', blocked: 'logBlocked' }
+
+    function proxyEndpoint(proxyUrl) {
+      if (!proxyUrl) return null
+      try {
+        const url = new URL(proxyUrl)
+        return url.hostname + ':' + (url.port || '80')
+      } catch {
+        return null
+      }
+    }
+
+    function RouteSummary({ t, route }) {
+      const endpoint = proxyEndpoint(route.proxyUrl)
+      return h('div', { className: 'dmp-route' },
+        h('span', null, t(routeLabels[route.mode])),
+        Number.isInteger(route.index) ? h('span', null, t('routeRule'), ' #', route.index + 1) : null,
+        route.match ? h('code', null, route.match) : null,
+        endpoint ? h('code', null, endpoint) : null,
+      )
+    }
+
+    function OptionInput({ id, field, label, value, choices, placeholder, manual, onChange }) {
+      const props = { id, value, onChange, 'data-field': field }
+      const fromList = !manual && choices.length > 0
+      return h('div', { className: 'dmp-field dmp-preview-field' },
+        h('label', { className: 'dmp-field-label', htmlFor: id }, label),
+        fromList ? h('select', { ...props, className: 'dmp-select', title: value || placeholder },
+          h('option', { value: '' }, placeholder),
+          value && !choices.some(item => item.id === value) ? h('option', { value }, value) : null,
+          choices.map(item => h('option', { key: item.id, value: item.id },
+            item.name && item.name !== item.id ? item.id + ' · ' + item.name : item.id)),
+        ) : h('input', { ...props, className: 'dmp-input', type: 'text', autoComplete: 'off', spellCheck: false }),
+      )
+    }
+
+    function RoutePreview({ t, connection, draftRules, revision, writable, onAddExact }) {
+      const id = React.useId()
+      const [provider, setProvider] = React.useState('')
+      const [model, setModel] = React.useState('')
+      const [manual, setManual] = React.useState(false)
+      const [preferredSource, setPreferredSource] = React.useState(null)
+      const catalog = useRpcTask(connection)
+      const providers = catalog.result?.value?.providers ?? []
+      const exactProvider = providers.find(item => item.id === provider)
+      const providerId = exactProvider?.id ?? provider.trim()
+      const selectedProvider = exactProvider ?? providers.find(item => item.id.toLowerCase() === providerId.toLowerCase())
+      const models = selectedProvider?.models ?? []
+      const modelId = models.some(item => item.id === model) ? model : model.trim()
+      const source = draftRules === null ? 'effective' : (preferredSource ?? 'draft')
+      const scope = JSON.stringify([providerId, modelId, source, source === 'draft' ? draftRules : revision])
+      const preview = useRpcTask(connection, scope)
+      const catalogPending = catalog.result?.status === 'pending'
+      const previewPending = preview.result?.status === 'pending'
+      const haveIds = providerId.length > 0 && modelId.length > 0
+      const canAdd = haveIds && !/[\s/*?]/.test(providerId) && !/[\s*?]/.test(modelId) && !modelId.endsWith('/')
+
+      function runPreview() {
+        const payload = { provider: providerId, model: modelId }
+        if (source === 'draft') payload.rules = draftRules
+        return preview.run('preview', payload)
+      }
+
+      return h('section', { className: 'dmp-card dmp-panel', 'aria-labelledby': id + '-title' },
+        h('div', { className: 'dmp-panel-head' },
+          h('h3', { className: 'dmp-panel-title', id: id + '-title' }, t('previewTitle')),
+          h('div', { className: 'dmp-toolbar' },
+            providers.length ? h('button', { type: 'button', className: 'dmp-btn dmp-compact',
+              onClick: () => setManual(!manual) }, t(manual ? 'chooseIds' : 'enterIds')) : null,
+            h('button', { type: 'button', className: 'dmp-btn dmp-compact', disabled: !catalog.available || catalogPending,
+              onClick: () => catalog.run('catalog', {}) }, t(catalog.result?.value ? 'catalogRefresh' : 'catalogLoad')),
+          ),
+        ),
+        h('p', { className: 'dmp-hint' }, t('previewHint')),
+        !preview.available ? h('p', { className: 'dmp-warning', role: 'status' }, t('rpcUnavailable')) : null,
+        h('div', { className: 'dmp-rule-row' },
+          h(OptionInput, { id: id + '-provider', field: 'preview-provider', label: t('previewProvider'), value: provider, choices: providers,
+            manual, placeholder: t('chooseProvider'),
+            onChange: event => {
+              const value = event.target.value
+              const nextId = providers.find(item => item.id === value)?.id ?? value.trim()
+              if (nextId.toLowerCase() !== providerId.toLowerCase()) setModel('')
+              setProvider(value)
+            } }),
+          h(OptionInput, { id: id + '-model', field: 'preview-model', label: t('previewModel'), value: model,
+            manual, placeholder: t('chooseModel'), choices: models, onChange: event => setModel(event.target.value) }),
+          h('div', { className: 'dmp-field dmp-preview-source' },
+            h('label', { className: 'dmp-field-label', htmlFor: id + '-source' }, t('previewSource')),
+            h('select', { className: 'dmp-select', id: id + '-source', value: source, 'data-field': 'preview-source',
+              onChange: event => setPreferredSource(event.target.value) },
+            h('option', { value: 'effective' }, t('previewEffective')),
+            draftRules !== null ? h('option', { value: 'draft' }, t('previewDraft')) : null),
+          ),
+        ),
+        catalogPending ? h('p', { className: 'dmp-hint', role: 'status' }, t('catalogLoading')) : null,
+        catalog.result?.status === 'error' ? h('p', { className: 'dmp-warning', role: 'status' }, t('rpcError')) : null,
+        catalog.result?.status === 'success' && providers.length === 0 ? h('p', { className: 'dmp-hint', role: 'status' }, t('catalogEmpty')) : null,
+        catalog.result?.value?.truncated ? h('p', { className: 'dmp-hint' }, t('catalogTruncated')) : null,
+        selectedProvider?.unavailable ? h('p', { className: 'dmp-hint', role: 'status' }, t('catalogUnavailable')) : null,
+        h('div', { className: 'dmp-toolbar' },
+          h('button', { type: 'button', className: 'dmp-btn dmp-compact dmp-primary', disabled: !preview.available || !haveIds || previewPending,
+            onClick: runPreview }, t('runPreview')),
+          h('button', { type: 'button', className: 'dmp-btn dmp-compact', disabled: !writable || !canAdd,
+            onClick: () => onAddExact(providerId, modelId) }, t('previewAdd')),
+        ),
+        previewPending ? h('p', { className: 'dmp-hint', role: 'status' }, t('previewRunning')) : null,
+        preview.result?.status === 'error' ? h('p', { className: 'dmp-warning', role: 'status' }, t('rpcError')) : null,
+        preview.result?.status === 'success' ? h('div', { className: 'dmp-preview-result', role: 'status' },
+          h('span', { className: 'dmp-hint' }, t(source === 'draft' ? 'previewDraft' : 'previewEffective')),
+          h(RouteSummary, { t, route: preview.result.value }),
+        ) : null,
+      )
+    }
+
+    function ProxyProbe({ t, connection, host, port, disabled }) {
+      const probe = useRpcTask(connection, JSON.stringify([host, port]))
+      const pending = probe.result?.status === 'pending'
+      const value = probe.result?.status === 'success' ? probe.result.value : null
+      const success = value?.ok === true
+      return h(React.Fragment, null,
+        h('button', { type: 'button', className: 'dmp-btn dmp-compact', title: t('probeHint'), disabled: !probe.available || disabled || pending,
+          onClick: () => probe.run('probe', { host, port }) }, t('probeStart')),
+        pending ? h('p', { className: 'dmp-probe-result dmp-hint', role: 'status' }, t('probeRunning')) : null,
+        probe.result?.status === 'error' ? h('p', { className: 'dmp-probe-result dmp-status dmp-status-error', role: 'status' }, t('rpcError')) : null,
+        value ? h('p', { className: 'dmp-probe-result dmp-status ' + (success ? 'dmp-status-ok' : 'dmp-status-error'), role: 'status' },
+          t('probe_' + value.code),
+          Number.isFinite(value.latencyMs) ? ' · ' + Math.round(value.latencyMs) + ' ' + t('milliseconds') : null,
+          value.status ? ' · HTTP ' + value.status : null,
+        ) : null,
+      )
+    }
+
+    function LogEntry({ t, entry }) {
+      const time = new Date(entry.time)
+      return h('li', { className: 'dmp-log-entry' },
+        h('div', { className: 'dmp-log-model' }, entry.provider, ' / ', entry.model),
+        h(RouteSummary, { t, route: entry }),
+        h('div', { className: 'dmp-log-meta dmp-hint' },
+          h('time', { dateTime: time.toISOString(), title: time.toLocaleString() }, time.toLocaleTimeString()),
+          h('span', { 'data-status': entry.status }, t(logStatuses[entry.status])),
+          Number.isFinite(entry.durationMs) ? h('span', null, Math.round(entry.durationMs), ' ', t('milliseconds')) : null,
+        ),
+      )
+    }
+
+    function RouteLogContents({ t, connection, id }) {
+      const { available, result, run } = useRpcTask(connection)
+      React.useEffect(() => { void run('logs', {}) }, [run])
+      const pending = result?.status === 'pending'
+      const entries = result?.value?.entries ?? []
+      if (!available) return h('p', { className: 'dmp-warning', role: 'status', id }, t('rpcUnavailable'))
+      return h('div', { className: 'dmp-log-content', id },
+        h('div', { className: 'dmp-toolbar' },
+          h('button', { type: 'button', className: 'dmp-btn dmp-compact', disabled: pending, onClick: () => run('logs', {}) }, t('logsRefresh')),
+          h('button', { type: 'button', className: 'dmp-btn dmp-compact dmp-log-clear', disabled: pending || (result?.status === 'success' && entries.length === 0),
+            onClick: () => run('clear', {}) }, t('logsClear')),
+          result?.value ? h('small', { className: 'dmp-hint' }, result.value.capacity, ' ', t('logsCapacity')) : null,
+        ),
+        pending ? h('p', { className: 'dmp-hint', role: 'status' }, t(result.method === 'clear' ? 'logsClearing' : 'logsLoading')) : null,
+        result?.status === 'error' ? h('p', { className: 'dmp-warning', role: 'status' }, t('rpcError')) : null,
+        result?.status === 'success' && entries.length === 0 ? h('p', { className: 'dmp-hint', role: 'status' }, t('logsEmpty')) : null,
+        entries.length > 0 ? h('ul', { className: 'dmp-log-list', 'aria-label': t('logsTitle'), tabIndex: 0 }, entries.map(entry =>
+          h(LogEntry, { key: entry.id, t, entry }),
+        )) : null,
+      )
+    }
+
+    function RouteLogPanel({ t, connection }) {
+      const id = React.useId()
+      const [open, setOpen] = React.useState(false)
+      return h('section', { className: 'dmp-card dmp-panel', 'aria-labelledby': id + '-title' },
+        h('div', { className: 'dmp-panel-head' },
+          h('h3', { className: 'dmp-panel-title', id: id + '-title' }, t('logsTitle')),
+          h('button', { type: 'button', className: 'dmp-btn dmp-compact', 'aria-expanded': open, 'aria-controls': id,
+            onClick: () => setOpen(current => !current) }, t(open ? 'logsClose' : 'logsOpen')),
+        ),
+        h('p', { className: 'dmp-hint' }, t('logsHint')),
+        open ? h(RouteLogContents, { id, t, connection }) : h('div', { id, hidden: true }),
       )
     }
 
     function ModelProxySection(props) {
       const t = props.t
       const form = props.form
+      const connection = useDiagnosticConnection(props.connection)
       const subscribe = React.useCallback(listener => form.subscribe(listener), [form])
       const readSnapshot = React.useCallback(() => form.getSnapshot(), [form])
       const snap = React.useSyncExternalStore(subscribe, readSnapshot, readSnapshot)
@@ -302,6 +670,7 @@ window.__ModuleLoader__.load({
       const writable = ready && snap.writable === true
       const draft = workingDraft?.rows ?? liveRows
       const dirty = workingDraft !== null && (!ready || JSON.stringify(canonicalRules(draft)) !== baselineKey)
+      const draftRules = dirty ? normalizedDraft(draft) : null
       const externalChanged = ready && dirty && workingDraft.baselineKey !== baselineKey
       const errors = draft.map(row => validateRow(row, t))
       const errorCount = errors.reduce((count, entry) => count + Object.keys(entry).length, 0)
@@ -400,11 +769,24 @@ window.__ModuleLoader__.load({
         updateDraft(next)
       }
 
-      function addRow() {
+      function addRow(match = '') {
         if (busy || !writable) return
-        const row = { key: makeRowKey(), match: '', mode: 'proxy', host: '127.0.0.1', port: '' }
+        const row = { key: makeRowKey(), match, mode: 'proxy', host: '127.0.0.1', port: '' }
         pendingFocusRef.current = { key: row.key, field: 'match' }
-        updateDraft([...draft, row])
+        updateDraft(match ? [row, ...draft] : [...draft, row])
+      }
+
+      function addExact(provider, model) {
+        if (busy || !writable) return
+        const existing = draft.find(row => {
+          const match = row.match.trim()
+          const slash = match.indexOf('/')
+          return slash !== -1 && match.slice(0, slash).toLowerCase() === provider.toLowerCase() && match.slice(slash + 1) === model
+        })
+        if (existing !== undefined) {
+          pendingFocusRef.current = { key: existing.key, field: 'match' }
+          focusPending()
+        } else addRow(provider + '/' + model)
       }
 
       function removeRow(index) {
@@ -454,11 +836,7 @@ window.__ModuleLoader__.load({
         setPendingAction('save')
         setMessage(null)
         setConfirmation(null)
-        const payload = draft.map(row => (
-          row.mode === 'direct'
-            ? { match: row.match.trim(), mode: 'direct' }
-            : { match: row.match.trim(), mode: 'proxy', host: row.host.trim(), port: Number(row.port.trim()) }
-        ))
+        const payload = draftRules.map(row => row.mode === 'direct' ? row : { ...row, port: Number(row.port) })
         try {
           const accepted = await form.mutate([{ op: 'set', path: ['rules'], value: payload }], snap.revision)
           if (accepted) {
@@ -525,10 +903,14 @@ window.__ModuleLoader__.load({
         children.push(h('p', { key: 'readonly', className: 'dmp-warning', role: 'status' }, t('readonly')))
       }
 
-      children.push(h('div', { key: 'hints', className: 'dmp-hints' },
-        h('p', { className: 'dmp-hint' }, t('matchHint')),
-        h('p', { className: 'dmp-hint' }, t('hostHint')),
-        h('p', { className: 'dmp-hint' }, t('effectiveHint')),
+      children.push(h('details', { key: 'hints', className: 'dmp-guide' },
+        h('summary', null, t('guide')),
+        h('div', { className: 'dmp-hints' },
+          h('p', { className: 'dmp-hint' }, t('matchHint')),
+          h('p', { className: 'dmp-hint' }, t('hostHint')),
+          h('p', { className: 'dmp-hint' }, t('note')),
+          h('p', { className: 'dmp-hint' }, t('probeHint')),
+        ),
       ))
 
       if (externalChanged) {
@@ -642,6 +1024,8 @@ window.__ModuleLoader__.load({
               disabled: lockedByBusy || lockedByReadOnly,
               onClick: () => removeRow(index),
             }, t('remove')),
+            direct ? null : h(ProxyProbe, { t, connection, host: row.host.trim(), port: Number(row.port.trim()),
+              disabled: lockedByBusy || rowErrors.host !== undefined || rowErrors.port !== undefined }),
           ),
         )
       })
@@ -658,7 +1042,7 @@ window.__ModuleLoader__.load({
           className: 'dmp-btn',
           ref: addButtonRef,
           disabled: !writable || busy,
-          onClick: addRow,
+          onClick: () => addRow(),
         }, t('addRule')),
         h('span', { className: 'dmp-tag' }, hasOverride ? t('customized') : t('usingDefault')),
         h('span', { className: 'dmp-spacer' }),
@@ -730,6 +1114,8 @@ window.__ModuleLoader__.load({
         }, message.text))
       }
 
+      children.push(h(RoutePreview, { key: 'preview', t, connection, draftRules, revision: snap.revision, writable: writable && !busy, onAddExact: addExact }))
+      children.push(h(RouteLogPanel, { key: 'logs', t, connection }))
       return h('div', { className: 'dmp-root' }, children)
     }
 
@@ -743,10 +1129,10 @@ window.__ModuleLoader__.load({
         order: 55,
         label: () => t('nav'),
         locale: NS,
-        inject: () => ({ form }),
+        inject: () => ({ form, connection: ctx.connection }),
       }, ModelProxySection))), 'dsh-model-proxy: settings section')
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply }
+    return { inject: ['slots', 'locale', 'configForms', 'connection'], apply }
   },
 })
