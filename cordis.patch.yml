@@ -1,0 +1,9 @@
+- insert:
+    - id: model-proxy
+      name: 'dsh-model-proxy'
+      config:
+        rules:
+          - match: openai
+            mode: proxy
+            host: 127.0.0.1
+            port: 44428

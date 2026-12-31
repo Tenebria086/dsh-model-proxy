@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Model proxy ports",
+    "description": "Route model requests to different HTTP proxy ports per provider or model, adjustable in Settings and applied to new requests on save. HTTP proxies only; unmatched requests keep DSH's existing network behavior."
+  }
+}
