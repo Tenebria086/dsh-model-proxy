@@ -33,11 +33,11 @@ function globToRegExp(pattern, caseInsensitive) {
  */
 export function parseMatch(match) {
   const text = String(match ?? '').trim()
-  if (text === '') return undefined
+  if (text === '' || /\s/.test(text) || text.endsWith('/')) return undefined
   const slash = text.indexOf('/')
   const provider = slash === -1 ? text : text.slice(0, slash)
   const model = slash === -1 ? undefined : text.slice(slash + 1)
-  if (provider === '' || (slash !== -1 && model === '')) return undefined
+  if (provider === '') return undefined
   return {
     provider: globToRegExp(provider, true),
     model: model === undefined ? undefined : globToRegExp(model, false),
@@ -71,23 +71,29 @@ export function buildProxyUrl(host, port) {
 }
 
 /**
- * Compile a configured rule list. Malformed entries are reported for logging
- * and skipped; valid entries keep their configured order.
+ * Retain the position of unusable proxy destinations so the Host can block
+ * their matches instead of falling through to another rule or direct access.
  * @param {unknown} rules - the raw `rules` config value.
- * @returns {{ rules: Array<object>, invalid: Array<{ index: number, reason: string }> }} compiled rules and diagnostics.
+ * @returns {{ rules: Array<object>, routes: Array<object>, invalid: Array<{ index: number, reason: string }> }} compiled rules and diagnostics.
  */
 export function compileRules(rules) {
   const compiled = []
   const invalid = []
-  if (!Array.isArray(rules)) return { rules: compiled, invalid }
+  if (!Array.isArray(rules)) throw new TypeError('model-proxy: rules must be an array')
   for (const [index, raw] of rules.entries()) {
+    // An unreadable match has unknown scope. On initial load there is no
+    // previous good snapshot, so keep earlier matches but never skip this row.
+    const block = (reason, match = parseMatch('*')) => {
+      invalid.push({ index, reason })
+      compiled.push({ mode: 'blocked', match, index })
+    }
     if (raw === null || typeof raw !== 'object') {
-      invalid.push({ index, reason: 'rule is not an object' })
+      block('rule is not an object')
       continue
     }
     const match = parseMatch(raw.match)
     if (match === undefined) {
-      invalid.push({ index, reason: 'empty or malformed match' })
+      block('empty or malformed match')
       continue
     }
     const mode = raw.mode ?? 'proxy'
@@ -96,19 +102,19 @@ export function compileRules(rules) {
       continue
     }
     if (mode !== 'proxy') {
-      invalid.push({ index, reason: 'mode must be proxy or direct' })
+      block('mode must be proxy or direct', match)
       continue
     }
     let proxyUrl
     try {
       proxyUrl = buildProxyUrl(raw.host, raw.port)
     } catch (error) {
-      invalid.push({ index, reason: error instanceof Error ? error.message : String(error) })
+      block(error instanceof Error ? error.message : String(error), match)
       continue
     }
     compiled.push({ mode: 'proxy', match, proxyUrl })
   }
-  return { rules: compiled, invalid }
+  return { rules: compiled.filter(rule => rule.mode !== 'blocked'), routes: compiled, invalid }
 }
 
 /**

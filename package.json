@@ -1,6 +1,6 @@
 {
   "name": "dsh-model-proxy",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Route DSH model requests through per-provider or per-model HTTP proxy ports, configurable in Settings.",
   "type": "module",

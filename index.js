@@ -9,6 +9,7 @@
 import Schema from '@deepseek-ai/schemastery'
 import { compileRules, selectRule } from './src/rules.js'
 import { ProxyRouter } from './src/router.js'
+import { PiTransport } from './src/pi-transport.js'
 
 /** Validated configuration for the `model-proxy` row. */
 export const Config = Schema.object({
@@ -40,44 +41,76 @@ export const Config = Schema.object({
 export function apply(ctx, config) {
   const logger = ctx.logger('model-proxy')
   const router = new ProxyRouter()
+  const transport = new PiTransport(router)
 
   ctx.effect(() => {
     router.install()
-    return () => router.uninstall()
+    return () => router.uninstall(() => transport.dispose())
   }, 'dsh-model-proxy: routing dispatcher')
 
-  let snapshot
+  // Cordis validates a volatile candidate before publishing its references.
+  // Reject the entire edit here so a bad destination cannot replace live rules.
+  ctx.on('internal/config', (fiber, next) => {
+    const raw = next()
+    if (fiber !== ctx.fiber) return raw
+    const candidate = Config(raw)
+    const [bad] = compileRules(candidate.rules.get()).invalid
+    if (bad) throw new Error(`model-proxy: rule ${bad.index + 1} — ${bad.reason}`)
+    return raw
+  })
+
+  let snapshot = Symbol('not loaded')
   let compiled = []
   const currentRules = () => {
-    const rules = config.rules.get() ?? []
+    const rules = config.rules.get()
     if (rules !== snapshot) {
-      snapshot = rules
       const result = compileRules(rules)
-      compiled = result.rules
+      router.retainRules(result.rules)
+      compiled = result.routes
+      snapshot = rules
       for (const bad of result.invalid) {
-        logger.warn(`rule ${bad.index + 1} ignored: ${bad.reason}`)
+        logger.warn(`model-proxy: rule ${bad.index + 1} — ${bad.reason}`)
       }
     }
     return compiled
   }
 
-  ctx.on('llm/stream', (options, next) => {
+  ctx.on('loader/volatile-update', () => { currentRules() })
+
+  // Return a normal terminal chunk so the session can display the failure
+  // without retrying a provider or invoking the underlying network adapter.
+  function blocked(detail) {
+    const message = 'model-proxy: ' + detail
+    logger.warn(message)
+    return (async function* () {
+      yield { type: 'finish', reason: { kind: 'error', failure: { code: 'INVALID_CONFIG', message } } }
+    })()
+  }
+
+  ctx.on('llm/stream', function (options, next) {
     let rule
     try {
       rule = selectRule(currentRules(), options.provider, options.model)
-    } catch (error) {
-      logger.warn(`cannot evaluate rules: ${error instanceof Error ? error.message : String(error)}`)
-      return next()
+    } catch {
+      return blocked('无法读取或匹配代理规则，请检查插件配置。')
     }
-    if (rule === undefined) return next()
+    if (!rule && !router.currentRule()) return next()
+    if (rule?.mode === 'blocked') return blocked(`第 ${rule.index + 1} 条规则无效，请检查匹配式、代理地址和端口。`)
 
     let agent
-    try {
-      agent = router.agentFor(rule)
-    } catch (error) {
-      logger.warn(`cannot use ${rule.proxyUrl ?? 'direct'} for ${options.provider}/${options.model}: ${error instanceof Error ? error.message : String(error)}`)
-      return next()
+    if (rule) {
+      if (!router.isActive()) return blocked('网络分发器已被替换，请检查其他代理插件。')
+      try {
+        if (!transport.ensure(this, options.provider)) {
+          return blocked('当前 DSH 适配器无法隔离该模型的网络连接，请检查版本。')
+        }
+        agent = router.agentFor(rule)
+      } catch {
+        return blocked('无法初始化指定的网络路由，请检查代理规则和 DSH 版本。')
+      }
     }
-    return router.wrapIterable(router.runWithAgent(agent, () => next()), agent)
+    // An unmatched nested request must clear its parent's store during both
+    // stream construction and lazy iteration.
+    return router.wrapIterable(router.runWithAgent(agent, next), agent)
   })
 }

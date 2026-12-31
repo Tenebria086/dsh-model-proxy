@@ -14,13 +14,12 @@ window.__ModuleLoader__.load({
     const NS = 'modelProxy'
     const ENTRY_ID = 'model-proxy'
     const DRAFT_KEY = 'dsh-model-proxy:draft:v1'
-    const EMPTY_RULES = []
 
     const zh = {
       nav: '模型代理',
       title: '模型代理端口',
       intro: '按提供商或模型为 DSH 的模型推理请求指定不同的 HTTP 代理端口。',
-      note: '仅支持 HTTP 代理（不支持 SOCKS）；模型列表发现与 OAuth 登录不经过这里的规则。未匹配的请求保持 DSH 原有网络行为，可能仍受进程级代理环境影响。',
+      note: '支持 HTTP 代理和 mixed 端口，未命中的请求沿用 DSH 原有网络设置。命中规则的 Codex 请求使用 SSE，避免复用旧连接。规则不适用于模型列表发现和独立登录，推理期间触发的 OAuth 刷新可能遵循规则。严格保护始终开启，命中的规则无法应用时会报告错误，避免请求经默认网络发出。',
       columnMatch: '匹配',
       columnMode: '方式',
       columnHost: '代理主机',
@@ -40,6 +39,9 @@ window.__ModuleLoader__.load({
       cancel: '取消',
       resetConfirmTitle: '恢复默认规则？',
       resetConfirmDetail: '这会清除你的自定义规则并丢弃未保存的草稿，回到包内默认规则（openai → 127.0.0.1:44428）。',
+      confirmOverwrite: '确认覆盖',
+      overwriteConfirmTitle: '用草稿覆盖当前规则？',
+      overwriteConfirmDetail: '确认后将用草稿替换当前规则表。取消可继续检查草稿，放弃更改可载入当前规则。',
       resetDone: '已恢复默认规则。',
       resetFailed: '恢复默认被拒绝：配置校验未通过或被更高优先级配置覆盖。',
       resetError: '恢复默认失败：与应用通信出错。',
@@ -58,10 +60,10 @@ window.__ModuleLoader__.load({
       invalidPort: '端口需为 1–65535 的整数',
       fixErrors: '请先修正标出的 {n} 处问题，再保存。',
       saved: '已保存，新请求生效。',
-      saveFailed: '保存被拒绝：配置校验未通过，或被更高优先级配置覆盖。草稿已保留。',
+      saveFailed: '保存被拒绝：配置可能已更新、校验未通过，或被更高优先级配置覆盖。草稿已保留。',
       saveError: '保存失败：与应用通信出错。草稿已保留。',
       draftRestored: '已恢复上次未保存的草稿。',
-      externalChanged: '配置已在别处更新；你的草稿已保留。继续保存可能被拒绝或覆盖，放弃更改可载入最新配置。',
+      externalChanged: '规则已在别处更新，或草稿缺少原始配置记录。保存前需要确认覆盖当前规则，放弃更改可载入当前规则。',
       usingDefault: '当前使用包内默认规则',
       customized: '当前为自定义规则',
     }
@@ -70,7 +72,7 @@ window.__ModuleLoader__.load({
       nav: 'Model proxy',
       title: 'Model proxy ports',
       intro: 'Route DSH model inference requests through different HTTP proxy ports by provider or model.',
-      note: 'HTTP proxies only (no SOCKS). Model discovery and OAuth sign-in do not follow these rules. Unmatched requests keep DSH\'s existing network behavior and may still use a process-level proxy.',
+      note: 'HTTP proxies and mixed ports are supported. Unmatched requests keep their existing DSH network settings. Matched Codex requests use SSE to avoid reusing an old connection. Model discovery and standalone sign-in use their usual routes. OAuth refreshes during inference may follow the rules. Strict protection is always on. If a matching rule cannot be applied, the request fails without falling back to the default network.',
       columnMatch: 'Match',
       columnMode: 'Mode',
       columnHost: 'Proxy host',
@@ -90,6 +92,9 @@ window.__ModuleLoader__.load({
       cancel: 'Cancel',
       resetConfirmTitle: 'Restore default rules?',
       resetConfirmDetail: 'This clears your custom rules and discards the unsaved draft, returning to the package default (openai → 127.0.0.1:44428).',
+      confirmOverwrite: 'Confirm overwrite',
+      overwriteConfirmTitle: 'Replace the current rules with your draft?',
+      overwriteConfirmDetail: 'Confirm to replace the current rule list with your draft. Cancel to review the draft, or discard it to load the current rules.',
       resetDone: 'Default rules restored.',
       resetFailed: 'Restore refused: validation failed or a higher-priority configuration overrides this row.',
       resetError: 'Restore failed: could not reach the application.',
@@ -108,10 +113,10 @@ window.__ModuleLoader__.load({
       invalidPort: 'Port must be an integer from 1 to 65535',
       fixErrors: 'Fix the {n} highlighted problem(s) before saving.',
       saved: 'Saved. New requests use the updated rules.',
-      saveFailed: 'Save refused: validation failed or a higher-priority configuration overrides this row. Your draft is kept.',
+      saveFailed: 'Save refused: the configuration may have changed, failed validation, or been overridden by a higher-priority configuration. Your draft is kept.',
       saveError: 'Save failed: could not reach the application. Your draft is kept.',
       draftRestored: 'Restored the unsaved draft from earlier.',
-      externalChanged: 'The configuration changed elsewhere; your draft is kept. Saving may be refused or overwrite the newer value; discard to load the latest configuration.',
+      externalChanged: 'The rules changed elsewhere, or the draft has no record of its original rules. Saving requires confirmation before replacing the current rules. Discard to load the current rules.',
       usingDefault: 'Using package defaults',
       customized: 'Using custom rules',
     }
@@ -200,18 +205,15 @@ window.__ModuleLoader__.load({
     function loadStoredDraft() {
       try {
         const raw = window.sessionStorage.getItem(DRAFT_KEY)
-        if (raw === null) return undefined
+        if (raw === null) return null
         const parsed = JSON.parse(raw)
-        if (!Array.isArray(parsed)) return undefined
-        return parsed.map(row => ({
-          key: makeRowKey(),
-          match: typeof row?.match === 'string' ? row.match : '',
-          mode: row?.mode === 'direct' ? 'direct' : 'proxy',
-          host: typeof row?.host === 'string' ? row.host : '127.0.0.1',
-          port: row?.port === undefined || row?.port === null ? '' : String(row.port),
-        }))
+        // Earlier versions stored only the rows, including an intentional empty draft.
+        const rows = Array.isArray(parsed) ? parsed : parsed?.rows
+        if (!Array.isArray(rows)) return null
+        const baselineKey = typeof parsed?.baselineKey === 'string' ? parsed.baselineKey : null
+        return { rows: toDraft(rows), baselineKey }
       } catch {
-        return undefined
+        return null
       }
     }
 
@@ -277,72 +279,60 @@ window.__ModuleLoader__.load({
       const readSnapshot = React.useCallback(() => form.getSnapshot(), [form])
       const snap = React.useSyncExternalStore(subscribe, readSnapshot, readSnapshot)
 
-      const valueRules = snap.value && Array.isArray(snap.value.rules) ? snap.value.rules : EMPTY_RULES
-      const baseline = canonicalRules(valueRules)
+      const baseline = canonicalRules(snap.value?.rules)
       const baselineKey = JSON.stringify(baseline)
-
-      const restoredRef = React.useRef(false)
-      const [draft, setDraft] = React.useState(() => {
-        const restored = loadStoredDraft()
-        if (restored !== undefined) {
-          restoredRef.current = true
-          return restored
-        }
-        return toDraft(valueRules)
-      })
+      const liveRows = React.useMemo(() => toDraft(baseline), [baselineKey])
+      const [workingDraft, setWorkingDraft] = React.useState(loadStoredDraft)
       const [message, setMessage] = React.useState(() => (
-        restoredRef.current ? { kind: 'info', text: t('draftRestored') } : null
+        workingDraft === null ? null : { kind: 'info', text: t('draftRestored') }
       ))
       const [pendingAction, setPendingAction] = React.useState(null)
       const [showErrors, setShowErrors] = React.useState(false)
-      const [confirmReset, setConfirmReset] = React.useState(false)
-      const [externalChanged, setExternalChanged] = React.useState(false)
+      const [confirmation, setConfirmation] = React.useState(null)
 
-      const lastBaselineKey = React.useRef(undefined)
       const pendingFocusRef = React.useRef(null)
       const listRef = React.useRef(null)
       const addButtonRef = React.useRef(null)
       const resetButtonRef = React.useRef(null)
+      const saveButtonRef = React.useRef(null)
       const confirmCancelRef = React.useRef(null)
 
       const busy = pendingAction !== null
       const ready = snap.status === 'ready'
       const writable = ready && snap.writable === true
-      const draftKey = JSON.stringify(canonicalRules(draft))
-      const dirty = draftKey !== baselineKey
+      const draft = workingDraft?.rows ?? liveRows
+      const dirty = workingDraft !== null && (!ready || JSON.stringify(canonicalRules(draft)) !== baselineKey)
+      const externalChanged = ready && dirty && workingDraft.baselineKey !== baselineKey
       const errors = draft.map(row => validateRow(row, t))
       const errorCount = errors.reduce((count, entry) => count + Object.keys(entry).length, 0)
       const hasErrors = errorCount > 0
       const hasOverride = snap.user !== undefined && snap.user !== null
         && typeof snap.user === 'object' && !Array.isArray(snap.user)
         && Object.prototype.hasOwnProperty.call(snap.user, 'rules')
+      const activeConfirmation = writable && confirmation !== null && confirmation.revision === snap.revision
+        && confirmation.baselineKey === baselineKey ? confirmation.action : null
+      const confirmReset = activeConfirmation === 'reset' && hasOverride
+      const confirmOverwrite = activeConfirmation === 'overwrite' && externalChanged
 
-      // Follow configuration changes arriving from the Host. The first ready
-      // baseline is not an external change: it settles the initial load.
+      // Wait for a real baseline before clearing a saved draft. Once a draft
+      // agrees with the Host, future Host updates should follow the live value.
       React.useEffect(() => {
         if (!ready) return
-        if (lastBaselineKey.current === baselineKey) return
-        const first = lastBaselineKey.current === undefined
-        lastBaselineKey.current = baselineKey
-        if (!dirty) {
-          setDraft(toDraft(valueRules))
-          setExternalChanged(false)
-          if (first) setMessage(current => (current !== null && current.kind === 'info' ? null : current))
-        } else if (!first) {
-          setExternalChanged(true)
+        if (!dirty && workingDraft !== null) {
+          setWorkingDraft(null)
+          setMessage(current => current?.kind === 'info' ? null : current)
         }
-      }, [baselineKey, dirty, ready])
-
-      // Persist an unsaved draft for this browser tab so closing the settings
-      // panel or Plugins page does not silently lose it.
-      React.useEffect(() => {
         try {
-          if (dirty) window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(canonicalRules(draft)))
-          else window.sessionStorage.removeItem(DRAFT_KEY)
+          if (dirty) {
+            window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify({
+              rows: canonicalRules(workingDraft.rows),
+              baselineKey: workingDraft.baselineKey,
+            }))
+          } else window.sessionStorage.removeItem(DRAFT_KEY)
         } catch {
           // Storage may be unavailable; the draft still lives in this view.
         }
-      }, [dirty, draftKey])
+      }, [ready, dirty, workingDraft])
 
       React.useEffect(() => {
         if (!dirty) return undefined
@@ -355,7 +345,7 @@ window.__ModuleLoader__.load({
       }, [dirty])
 
       // Move keyboard focus after structural row changes (add, remove, move).
-      React.useEffect(() => {
+      function focusPending() {
         const pending = pendingFocusRef.current
         if (pending === null) return
         pendingFocusRef.current = null
@@ -373,19 +363,28 @@ window.__ModuleLoader__.load({
           target.focus()
           if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'nearest' })
         }
-      }, [draft, showErrors])
+      }
+
+      React.useEffect(focusPending, [draft, showErrors])
 
       React.useEffect(() => {
-        if (confirmReset && confirmCancelRef.current !== null) confirmCancelRef.current.focus()
-      }, [confirmReset])
+        if (confirmReset || confirmOverwrite) confirmCancelRef.current?.focus()
+      }, [confirmReset, confirmOverwrite])
+
+      function updateDraft(rows) {
+        const original = workingDraft === null ? baselineKey : workingDraft.baselineKey
+        setWorkingDraft({ rows, baselineKey: original })
+        setMessage(null)
+        setConfirmation(null)
+      }
 
       function editRow(index, patch) {
-        setDraft(current => current.map((row, i) => (i === index ? { ...row, ...patch } : row)))
-        setMessage(null)
-        setConfirmReset(false)
+        if (busy || !writable) return
+        updateDraft(draft.map((row, i) => (i === index ? { ...row, ...patch } : row)))
       }
 
       function moveRow(index, offset) {
+        if (busy || !writable) return
         const target = index + offset
         if (target < 0 || target >= draft.length) return
         const next = draft.slice()
@@ -398,59 +397,72 @@ window.__ModuleLoader__.load({
           ? (target === 0 ? 'down' : 'up')
           : (target === next.length - 1 ? 'up' : 'down')
         pendingFocusRef.current = { key: moved.key, action }
-        setDraft(next)
-        setMessage(null)
-        setConfirmReset(false)
+        updateDraft(next)
       }
 
       function addRow() {
+        if (busy || !writable) return
         const row = { key: makeRowKey(), match: '', mode: 'proxy', host: '127.0.0.1', port: '' }
         pendingFocusRef.current = { key: row.key, field: 'match' }
-        setDraft(current => [...current, row])
-        setMessage(null)
-        setConfirmReset(false)
+        updateDraft([...draft, row])
       }
 
       function removeRow(index) {
+        if (busy || !writable) return
         const next = draft.filter((_, i) => i !== index)
         const neighbour = next[index] !== undefined ? next[index] : next[index - 1]
         pendingFocusRef.current = neighbour !== undefined
           ? { key: neighbour.key, action: 'remove' }
           : 'add'
-        setDraft(next)
-        setMessage(null)
-        setConfirmReset(false)
+        updateDraft(next)
       }
 
-      async function save() {
-        if (busy || !writable) return
+      function currentSnapshot() {
+        const latest = form.getSnapshot()
+        return latest.status === 'ready' && latest.writable === true && latest.revision === snap.revision
+          && JSON.stringify(canonicalRules(latest.value?.rules)) === baselineKey
+      }
+
+      function requestConfirmation(action) {
+        setConfirmation({ action, revision: snap.revision, baselineKey })
+        setMessage(null)
+      }
+
+      function clearDraft() {
+        setWorkingDraft(null)
+        setShowErrors(false)
+        setConfirmation(null)
+      }
+
+      async function save(overwrite = false) {
+        if (busy || !writable || !dirty || !currentSnapshot() || (overwrite && !confirmOverwrite)) return
         if (hasErrors) {
           setShowErrors(true)
-          setConfirmReset(false)
+          setConfirmation(null)
           setMessage({ kind: 'error', text: t('fixErrors').replace('{n}', String(errorCount)) })
           const first = firstErrorLocation(draft, errors)
           if (first !== undefined) {
             pendingFocusRef.current = { key: draft[first.row].key, field: first.field }
-            // Force the focus effect to run even though draft is unchanged.
-            setDraft(current => current.slice())
+            if (showErrors) focusPending()
           }
+          return
+        }
+        if (externalChanged && !overwrite) {
+          requestConfirmation('overwrite')
           return
         }
         setPendingAction('save')
         setMessage(null)
-        setConfirmReset(false)
+        setConfirmation(null)
         const payload = draft.map(row => (
           row.mode === 'direct'
             ? { match: row.match.trim(), mode: 'direct' }
             : { match: row.match.trim(), mode: 'proxy', host: row.host.trim(), port: Number(row.port.trim()) }
         ))
         try {
-          const accepted = await form.set('rules', payload)
+          const accepted = await form.mutate([{ op: 'set', path: ['rules'], value: payload }], snap.revision)
           if (accepted) {
-            const fresh = form.getSnapshot()
-            setDraft(toDraft(fresh.value?.rules))
-            setShowErrors(false)
-            setExternalChanged(false)
+            clearDraft()
             setMessage({ kind: 'ok', text: t('saved') })
           } else {
             setMessage({ kind: 'error', text: t('saveFailed') })
@@ -463,37 +475,30 @@ window.__ModuleLoader__.load({
       }
 
       function discard() {
-        if (busy) return
-        setDraft(toDraft(valueRules))
-        setShowErrors(false)
-        setExternalChanged(false)
-        setConfirmReset(false)
+        if (busy || !dirty) return
+        clearDraft()
         setMessage(null)
       }
 
       function requestReset() {
-        if (busy || !writable || !hasOverride) return
-        setConfirmReset(true)
-        setMessage(null)
+        if (busy || !writable || !hasOverride || !currentSnapshot()) return
+        requestConfirmation('reset')
       }
 
-      function cancelReset() {
-        setConfirmReset(false)
-        if (resetButtonRef.current !== null) resetButtonRef.current.focus()
+      function cancelConfirmation() {
+        setConfirmation(null)
+        const trigger = confirmReset ? resetButtonRef.current : saveButtonRef.current
+        trigger?.focus()
       }
 
       async function resetDefault() {
-        if (busy || !writable) return
+        if (busy || !confirmReset || !currentSnapshot()) return
         setPendingAction('reset')
         setMessage(null)
         try {
-          const accepted = await form.unset('rules')
+          const accepted = await form.mutate([{ op: 'unset', path: ['rules'] }], snap.revision)
           if (accepted) {
-            const fresh = form.getSnapshot()
-            setDraft(toDraft(fresh.value?.rules))
-            setShowErrors(false)
-            setExternalChanged(false)
-            setConfirmReset(false)
+            clearDraft()
             setMessage({ kind: 'ok', text: t('resetDone') })
           } else {
             setMessage({ kind: 'error', text: t('resetFailed') })
@@ -604,7 +609,7 @@ window.__ModuleLoader__.load({
                 'aria-describedby': describedByPort,
                 disabled: lockedByBusy || direct,
                 readOnly: lockedByReadOnly || direct,
-                onChange: event => editRow(index, { port: event.target.value.replace(/[^\d]/g, '') }),
+                onChange: event => editRow(index, { port: event.target.value }),
               }),
               fieldError(row, 'port', rowErrors, showErrors),
             ),
@@ -617,7 +622,7 @@ window.__ModuleLoader__.load({
               'data-action': 'up',
               'aria-label': t('moveUp') + ' #' + (index + 1),
               title: t('moveUp'),
-              disabled: lockedByBusy || index === 0,
+              disabled: lockedByBusy || lockedByReadOnly || index === 0,
               onClick: () => moveRow(index, -1),
             }, '↑'),
             h('button', {
@@ -626,7 +631,7 @@ window.__ModuleLoader__.load({
               'data-action': 'down',
               'aria-label': t('moveDown') + ' #' + (index + 1),
               title: t('moveDown'),
-              disabled: lockedByBusy || index === draft.length - 1,
+              disabled: lockedByBusy || lockedByReadOnly || index === draft.length - 1,
               onClick: () => moveRow(index, 1),
             }, '↓'),
             h('button', {
@@ -634,7 +639,7 @@ window.__ModuleLoader__.load({
               className: 'dmp-btn dmp-danger dmp-compact',
               'data-action': 'remove',
               'aria-label': t('remove') + ' #' + (index + 1),
-              disabled: lockedByBusy,
+              disabled: lockedByBusy || lockedByReadOnly,
               onClick: () => removeRow(index),
             }, t('remove')),
           ),
@@ -673,40 +678,42 @@ window.__ModuleLoader__.load({
         h('button', {
           type: 'button',
           className: 'dmp-btn dmp-primary',
+          ref: saveButtonRef,
           disabled: !writable || busy || !dirty,
-          onClick: save,
+          onClick: () => save(),
         }, pendingAction === 'save' ? t('saving') : t('save')),
       )
       children.push(toolbar)
 
-      if (confirmReset) {
+      if (confirmReset || confirmOverwrite) {
+        const title = t(confirmReset ? 'resetConfirmTitle' : 'overwriteConfirmTitle')
         children.push(h('div', {
           key: 'confirm',
           className: 'dmp-confirm',
           role: 'alertdialog',
-          'aria-label': t('resetConfirmTitle'),
+          'aria-label': title,
           onKeyDown: event => {
             if (event.key === 'Escape') {
               event.stopPropagation()
-              cancelReset()
+              cancelConfirmation()
             }
           },
         },
-          h('p', { className: 'dmp-confirm-title' }, t('resetConfirmTitle')),
-          h('p', { className: 'dmp-confirm-detail' }, t('resetConfirmDetail')),
+          h('p', { className: 'dmp-confirm-title' }, title),
+          h('p', { className: 'dmp-confirm-detail' }, t(confirmReset ? 'resetConfirmDetail' : 'overwriteConfirmDetail')),
           h('div', { className: 'dmp-confirm-actions' },
             h('button', {
               type: 'button',
               className: 'dmp-btn dmp-danger',
               disabled: busy,
-              onClick: resetDefault,
-            }, pendingAction === 'reset' ? t('resetting') : t('confirmReset')),
+              onClick: confirmReset ? resetDefault : () => save(true),
+            }, confirmReset ? t(pendingAction === 'reset' ? 'resetting' : 'confirmReset') : t('confirmOverwrite')),
             h('button', {
               type: 'button',
               className: 'dmp-btn',
               ref: confirmCancelRef,
               disabled: busy,
-              onClick: cancelReset,
+              onClick: cancelConfirmation,
             }, t('cancel')),
           ),
         ))
