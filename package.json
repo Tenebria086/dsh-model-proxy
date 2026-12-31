@@ -1,13 +1,28 @@
 {
-  "name": "dsh-model-proxy",
-  "version": "1.1.1",
-  "private": true,
+  "name": "dsh-model-proxy-router",
+  "version": "1.1.2",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Tenebria086/dsh-model-proxy.git"
+    "url": "git+https://github.com/Tenebria086/dsh-model-proxy-router.git"
   },
-  "description": "Route DSH model requests through per-provider or per-model HTTP proxy ports, configurable in Settings.",
+  "description": "Route DeepSeek Harness model requests by provider or model through HTTP proxies or direct connections. Preview rules, test ports and inspect recent routes.",
+  "homepage": "https://github.com/Tenebria086/dsh-model-proxy-router#readme",
+  "bugs": "https://github.com/Tenebria086/dsh-model-proxy-router/issues",
+  "keywords": [
+    "deepseek",
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "cordis",
+    "model-routing",
+    "http-proxy",
+    "llm"
+  ],
   "type": "module",
   "icon": "./icon.svg",
   "exports": {
@@ -20,13 +35,13 @@
   "files": [
     "index.js",
     "client.js",
-    "src",
+    "src/*.js",
     "cordis.patch.yml",
-    "locale",
+    "locale/*.json",
     "LICENSE",
     "README.md",
-    "icon.svg",
-    "test"
+    "README.en.md",
+    "icon.svg"
   ],
   "dsh": {
     "bundle": {

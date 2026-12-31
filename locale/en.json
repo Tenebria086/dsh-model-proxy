@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Model proxy ports",
+    "title": "DSH Model Proxy Router",
     "description": "Assign HTTP proxies or direct connections by provider or model. Pick models, test proxies, preview rules and review recent routing decisions in Settings."
   }
 }

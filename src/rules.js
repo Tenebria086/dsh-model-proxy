@@ -1,11 +1,11 @@
 /**
- * Pure rule compilation and matching for dsh-model-proxy.
+ * Pure rule compilation and matching for dsh-model-proxy-router.
  *
  * A rule's `match` is `provider` or `provider/model`. `*` and `?` are glob
  * wildcards inside either segment. Provider matching ignores case; model
  * matching preserves it. The first matching rule wins.
  *
- * @module dsh-model-proxy/rules
+ * @module dsh-model-proxy-router/rules
  */
 
 const MAX_PORT = 65535

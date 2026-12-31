@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { buildProxyUrl, compileRules, parseMatch, selectRule } from '../src/rules.js'
 
 test('provider-only rule matches every model and ignores provider case', () => {
-  const { rules, invalid } = compileRules([{ match: 'OpenAI', mode: 'proxy', host: '127.0.0.1', port: 44428 }])
+  const { rules, invalid } = compileRules([{ match: 'OpenAI', mode: 'proxy', host: '127.0.0.1', port: 7890 }])
   assert.deepEqual(invalid, [])
-  assert.equal(rules[0].proxyUrl, 'http://127.0.0.1:44428')
+  assert.equal(rules[0].proxyUrl, 'http://127.0.0.1:7890')
   assert.ok(selectRule(rules, 'openai', 'gpt-6-luna'))
   assert.ok(selectRule(rules, 'OPENAI', 'anything'))
   assert.equal(selectRule(rules, 'deepseek-official', 'deepseek-chat'), undefined)
@@ -35,17 +35,17 @@ test('wildcards work in both segments', () => {
 
 test('first matching rule wins', () => {
   const proxyFirst = compileRules([
-    { match: 'openai', mode: 'proxy', host: '127.0.0.1', port: 44428 },
+    { match: 'openai', mode: 'proxy', host: '127.0.0.1', port: 7890 },
     { match: 'openai/gpt-6-luna', mode: 'direct' },
   ]).rules
-  assert.equal(selectRule(proxyFirst, 'openai', 'gpt-6-luna').proxyUrl, 'http://127.0.0.1:44428')
+  assert.equal(selectRule(proxyFirst, 'openai', 'gpt-6-luna').proxyUrl, 'http://127.0.0.1:7890')
 
   const directFirst = compileRules([
     { match: 'openai/gpt-6-luna', mode: 'direct' },
-    { match: 'openai', mode: 'proxy', host: '127.0.0.1', port: 44428 },
+    { match: 'openai', mode: 'proxy', host: '127.0.0.1', port: 7890 },
   ]).rules
   assert.equal(selectRule(directFirst, 'openai', 'gpt-6-luna').mode, 'direct')
-  assert.equal(selectRule(directFirst, 'openai', 'gpt-other').proxyUrl, 'http://127.0.0.1:44428')
+  assert.equal(selectRule(directFirst, 'openai', 'gpt-other').proxyUrl, 'http://127.0.0.1:7890')
 })
 
 test('invalid rules are skipped with diagnostics', () => {
@@ -66,7 +66,7 @@ test('invalid rules are skipped with diagnostics', () => {
 })
 
 test('buildProxyUrl validates and formats', () => {
-  assert.equal(buildProxyUrl('127.0.0.1', 44428), 'http://127.0.0.1:44428')
+  assert.equal(buildProxyUrl('127.0.0.1', 7890), 'http://127.0.0.1:7890')
   assert.equal(buildProxyUrl(' localhost ', '7890'), 'http://localhost:7890')
   assert.equal(buildProxyUrl('::1', 7890), 'http://[::1]:7890')
   assert.equal(buildProxyUrl('[::1]', 7890), 'http://[::1]:7890')

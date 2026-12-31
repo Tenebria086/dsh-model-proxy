@@ -1,12 +1,12 @@
 /**
- * dsh-model-proxy browser half: a settings page that edits the `model-proxy`
+ * dsh-model-proxy-router browser half: a settings page that edits the `model-proxy`
  * Host row's volatile `rules` through the shared configForms service.
  *
  * This module intentionally has no build step and imports no Harness Client
  * packages; it only uses React from the browser module table.
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-model-proxy',
+  id: 'dsh-model-proxy-router',
   factory(require) {
     const React = require('react')
     const h = React.createElement
@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
     const NS = 'modelProxy'
     const ENTRY_ID = 'model-proxy'
     const RPC_PATH = '/model-proxy'
-    const DRAFT_KEY = 'dsh-model-proxy:draft:v1'
+    const DRAFT_KEY = 'dsh-model-proxy-router:draft:v1'
 
     const zh = {
       nav: '模型代理',
@@ -40,7 +40,7 @@ window.__ModuleLoader__.load({
       confirmReset: '确认恢复默认',
       cancel: '取消',
       resetConfirmTitle: '恢复默认规则？',
-      resetConfirmDetail: '这会清除你的自定义规则并丢弃未保存的草稿，回到包内默认规则（openai → 127.0.0.1:44428）。',
+      resetConfirmDetail: '这会清除你的自定义规则并丢弃未保存的草稿，回到包内默认规则（openai → 127.0.0.1:7890）。',
       confirmOverwrite: '确认覆盖',
       overwriteConfirmTitle: '用草稿覆盖当前规则？',
       overwriteConfirmDetail: '确认后将用草稿替换当前规则表。取消可继续检查草稿，放弃更改可载入当前规则。',
@@ -56,7 +56,7 @@ window.__ModuleLoader__.load({
       effectiveHint: '保存后立即对新请求生效，无需重启 DSH。',
       matchPlaceholder: '例如 openai 或 openai/gpt-6-luna',
       hostPlaceholder: '例如 127.0.0.1',
-      portPlaceholder: '例如 44428',
+      portPlaceholder: '例如 7890',
       invalidMatch: '请填写提供商，或 提供商/模型 的匹配式（不能以 / 开头或结尾，不能含空格）',
       invalidHost: '代理主机只填主机名或 IP，不含 http:// 与端口',
       invalidPort: '端口需为 1–65535 的整数',
@@ -148,7 +148,7 @@ window.__ModuleLoader__.load({
       confirmReset: 'Restore default',
       cancel: 'Cancel',
       resetConfirmTitle: 'Restore default rules?',
-      resetConfirmDetail: 'This clears your custom rules and discards the unsaved draft, returning to the package default (openai → 127.0.0.1:44428).',
+      resetConfirmDetail: 'This clears your custom rules and discards the unsaved draft, returning to the package default (openai → 127.0.0.1:7890).',
       confirmOverwrite: 'Confirm overwrite',
       overwriteConfirmTitle: 'Replace the current rules with your draft?',
       overwriteConfirmDetail: 'Confirm to replace the current rule list with your draft. Cancel to review the draft, or discard it to load the current rules.',
@@ -164,7 +164,7 @@ window.__ModuleLoader__.load({
       effectiveHint: 'Saved rules apply to new requests immediately without restarting DSH.',
       matchPlaceholder: 'e.g. openai or openai/gpt-6-luna',
       hostPlaceholder: 'e.g. 127.0.0.1',
-      portPlaceholder: 'e.g. 44428',
+      portPlaceholder: 'e.g. 7890',
       invalidMatch: 'Enter a provider or a provider/model match (no leading or trailing slash, no spaces)',
       invalidHost: 'Proxy host must be a host name or IP only, without http:// or a port',
       invalidPort: 'Port must be an integer from 1 to 65535',
@@ -771,7 +771,7 @@ window.__ModuleLoader__.load({
 
       function addRow(match = '') {
         if (busy || !writable) return
-        const row = { key: makeRowKey(), match, mode: 'proxy', host: '127.0.0.1', port: '' }
+        const row = { key: makeRowKey(), match, mode: 'proxy', host: '127.0.0.1', port: '7890' }
         pendingFocusRef.current = { key: row.key, field: 'match' }
         updateDraft(match ? [row, ...draft] : [...draft, row])
       }
@@ -1120,7 +1120,7 @@ window.__ModuleLoader__.load({
     }
 
     function apply(ctx) {
-      ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-model-proxy: dictionaries')
+      ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-model-proxy-router: dictionaries')
       const t = ctx.locale.bind(NS)
       const form = ctx.configForms.get(ENTRY_ID)
       ctx.effect(() => ctx.configForms.whileServed([ENTRY_ID], () => ctx.slots.inject('settings.section', () => ctx.slots.register({
@@ -1130,7 +1130,7 @@ window.__ModuleLoader__.load({
         label: () => t('nav'),
         locale: NS,
         inject: () => ({ form, connection: ctx.connection }),
-      }, ModelProxySection))), 'dsh-model-proxy: settings section')
+      }, ModelProxySection))), 'dsh-model-proxy-router: settings section')
     }
 
     return { inject: ['slots', 'locale', 'configForms', 'connection'], apply }

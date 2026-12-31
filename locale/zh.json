@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "模型代理端口",
+    "title": "模型代理路由 · DSH Model Proxy Router",
     "description": "按提供商或模型指定 HTTP 代理端口或直连。在设置页选择模型、测试代理、预览匹配结果并查看近期路由日志。"
   }
 }

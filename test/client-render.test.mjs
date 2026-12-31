@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
+import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 const require = createRequire(import.meta.url)
@@ -16,7 +17,7 @@ globalThis.window = {
 }
 await import('../client.js')
 
-function mount(form, runtime = React, connection) {
+function mount(form, runtime = React, connection, dictionaries = {}) {
   const plugin = registration.factory(name => {
     if (name === 'react') return runtime
     throw new Error(`unexpected browser module: ${name}`)
@@ -29,7 +30,7 @@ function mount(form, runtime = React, connection) {
       callback()
     },
     locale: {
-      register: () => () => {},
+      register: (_namespace, messages) => { Object.assign(dictionaries, messages); return () => {} },
       bind: () => key => key,
     },
     configForms: {
@@ -50,6 +51,18 @@ function mount(form, runtime = React, connection) {
   plugin.apply(ctx)
   return { slot, form }
 }
+
+test('fresh installs, port hints and both reset messages use the same HTTP default', () => {
+  const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+  const dictionaries = {}
+  mount({}, React, undefined, dictionaries)
+  const port = Number(patch.match(/^\s+port: (\d+)\s*$/m)?.[1])
+  assert.equal(port, 7890)
+  for (const messages of [dictionaries.zh, dictionaries.en]) {
+    assert.ok(messages.portPlaceholder.includes(String(port)))
+    assert.ok(messages.resetConfirmDetail.includes('127.0.0.1:' + port))
+  }
+})
 
 function readySnapshot(rules, extra = {}) {
   return {
@@ -73,13 +86,13 @@ function renderSnapshot(snapshot) {
 
 test('renders a ready rule as labelled inputs and toolbar actions', () => {
   const html = renderSnapshot(readySnapshot([
-    { match: 'openai', mode: 'proxy', host: '127.0.0.1', port: 44428 },
+    { match: 'openai', mode: 'proxy', host: '127.0.0.1', port: 7890 },
   ]))
   assert.match(html, /class="dmp-root"/)
   assert.match(html, /data-row-key="r\d+"/)
   assert.match(html, /data-field="match"/)
   assert.match(html, /value="openai"/)
-  assert.match(html, /value="44428"/)
+  assert.match(html, /value="7890"/)
   assert.match(html, /data-field="mode"/)
   assert.match(html, /data-action="up"/)
   assert.match(html, /data-action="down"/)
@@ -102,7 +115,7 @@ test('loading and unavailable states render a status message without inputs', ()
 
 test('read-only configuration keeps text readable but disables editing', () => {
   const html = renderSnapshot(readySnapshot([
-    { match: 'openai', mode: 'proxy', host: '127.0.0.1', port: 44428 },
+    { match: 'openai', mode: 'proxy', host: '127.0.0.1', port: 7890 },
   ], { writable: false }))
   assert.match(html, />readonly</)
   assert.match(html, /readOnly=""/)
@@ -123,8 +136,8 @@ test('a direct rule selects direct mode', () => {
   assert.doesNotMatch(html, /value="7890"/)
 })
 
-const draftStorageKey = 'dsh-model-proxy:draft:v1'
-const rule = (match, port = 44428) => ({ match, mode: 'proxy', host: '127.0.0.1', port })
+const draftStorageKey = 'dsh-model-proxy-router:draft:v1'
+const rule = (match, port = 7890) => ({ match, mode: 'proxy', host: '127.0.0.1', port })
 const loading = { status: 'loading', writable: false }
 
 // Run the real section and its effects without a browser or DOM dependency.
@@ -446,6 +459,7 @@ test('the model catalog supplies dropdown choices and can add an exact slash-sep
   editor.edit('preview-model', 'anthropic/claude')
   await editor.click('previewAdd')
   assert.equal(editor.field('match').props.value, 'openrouter/anthropic/claude')
+  assert.equal(editor.field('port').props.value, '7890')
   assert.deepEqual(editor.writes, [])
   assert.deepEqual(rpc.calls.map(call => [call.method, call.payload]), [['catalog', {}]])
 })
@@ -539,14 +553,14 @@ test('testing a proxy uses the unsaved endpoint and presents Host feedback witho
 
 test('recent routing logs load only when opened and support refresh and clear', async () => {
   const entry = { id: 1, time: 1700000000000, provider: 'openai', model: 'demo-model', mode: 'proxy', index: 0,
-    match: 'openai', proxyUrl: 'http://127.0.0.1:44428', status: 'success', durationMs: 17 }
+    match: 'openai', proxyUrl: 'http://127.0.0.1:7890', status: 'success', durationMs: 17 }
   const rpc = rpcRecorder({ logs: ok({ entries: [entry], capacity: 100 }), clear: ok({ entries: [], capacity: 100 }) })
   const editor = openSection(readySnapshot([]), new Map(), rpc.call)
   assert.deepEqual(rpc.calls, [])
   await editor.click('logsOpen')
   assert.match(editor.text(), /demo-model/)
   assert.match(editor.text(), /logSuccess/)
-  assert.match(editor.text(), /127\.0\.0\.1:44428/)
+  assert.match(editor.text(), /127\.0\.0\.1:7890/)
   await editor.click('logsRefresh')
   await editor.click('logsClear')
   assert.equal(editor.shows('logsEmpty'), true)

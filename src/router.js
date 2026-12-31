@@ -5,7 +5,7 @@
  * Requests without a store keep using the dispatcher that was active before
  * this plugin installed, so unrelated traffic is untouched.
  *
- * @module dsh-model-proxy/router
+ * @module dsh-model-proxy-router/router
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'

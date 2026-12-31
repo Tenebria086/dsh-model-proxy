@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="328" viewBox="0 0 1280 328" role="img" aria-labelledby="title desc">
+  <title id="title">DSH Model Proxy Router</title>
+  <desc id="desc">A DeepSeek Harness plugin routes model requests to HTTP proxies on ports 7890 and 7897, or directly.</desc>
+  <defs>
+    <linearGradient id="night" x2="1" y2=".42">
+      <stop stop-color="#0b152b"/><stop offset=".56" stop-color="#102347"/><stop offset="1" stop-color="#0a1832"/>
+    </linearGradient>
+    <radialGradient id="aura">
+      <stop stop-color="#2563eb" stop-opacity=".52"/><stop offset="1" stop-color="#2563eb" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tile" x1=".2" x2=".87" y2="1">
+      <stop stop-color="#6cbbff"/><stop offset=".5" stop-color="#3671fa"/><stop offset="1" stop-color="#2b48bc"/>
+    </linearGradient>
+    <linearGradient id="wire">
+      <stop stop-color="#5985ed" stop-opacity=".04"/><stop offset="1" stop-color="#91d3ff"/>
+    </linearGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1" fill="#9dbaff" opacity=".21"/>
+    </pattern>
+    <clipPath id="panel"><rect width="1280" height="328" rx="24"/></clipPath>
+    <g id="node"><circle r="8" fill="#152754" stroke="currentColor" stroke-width="2"/><circle r="3" fill="currentColor"/></g>
+  </defs>
+  <g clip-path="url(#panel)">
+    <path fill="url(#night)" d="M0 0h1280v328H0z"/>
+    <ellipse cx="859" cy="164" rx="373" ry="310" fill="url(#aura)"/>
+    <path fill="url(#dots)" d="M552 0h728v328H552z"/>
+    <g fill="none" stroke="#87afff" stroke-opacity=".17">
+      <circle cx="859" cy="164" r="99"/><circle cx="859" cy="164" r="127"/><circle cx="859" cy="164" r="179" stroke-dasharray="3 9"/>
+    </g>
+    <g font-family="Inter,Segoe UI,Arial,sans-serif">
+      <g transform="translate(65 67)">
+        <rect width="28" height="28" rx="7" fill="#92bbff"/>
+        <path d="M6 14h7m0 0V8h9m-9 6v6h9" stroke="#0d1f46" stroke-width="2.3" fill="none"/>
+        <g fill="#0d1f46"><circle cx="7" cy="14" r="3"/><rect x="18" y="5" width="6" height="6" rx="1.5"/><rect x="18" y="17" width="6" height="6" rx="1.5"/></g>
+      </g>
+      <text x="108" y="88" font-size="17" letter-spacing="3.2" fill="#a8c9ff" font-weight="600">DEEPSEEK HARNESS</text>
+      <text x="62" y="184" fill="#f4f8ff" font-size="52" font-weight="700" letter-spacing="-1.8">DSH Model <tspan fill="#8bbaff">Proxy Router</tspan></text>
+      <text x="67" y="241" font-size="23" fill="#c3d3f2">Per-model routing<tspan dx="17" fill="#608bde">/</tspan><tspan dx="17">HTTP</tspan><tspan dx="17" fill="#608bde">/</tspan><tspan dx="17">Mixed</tspan></text>
+    </g>
+    <g fill="none" stroke-width="3" stroke-linecap="round">
+      <path d="M599 102h87c43 0 50 48 94 48h25M655 164h154M599 226h87c43 0 50-48 94-48h25" stroke="url(#wire)"/>
+      <path d="M916 149h21c54 0 64-80 119-80h31" stroke="#75bfff"/>
+      <path d="M916 164h171" stroke="#a596ff"/>
+      <path d="M916 179h21c54 0 64 80 119 80h31" stroke="#59dfc0"/>
+    </g>
+    <g fill="#a8cdff"><circle cx="689" cy="102" r="4"/><circle cx="715" cy="164" r="4"/><circle cx="711" cy="221" r="4"/></g>
+    <rect x="790" y="95" width="138" height="138" rx="38" fill="#173c85" stroke="#77aaff" stroke-opacity=".55"/>
+    <rect x="800" y="105" width="118" height="118" rx="30" fill="url(#tile)" stroke="#95c4ff" stroke-width="2"/>
+    <g fill="none" stroke="#f1f8ff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M833 164h22v-23h29"/><path d="M855 164v23h29" opacity=".74"/>
+    </g>
+    <circle cx="833" cy="164" r="10" fill="#fff"/>
+    <rect x="875" y="131" width="20" height="20" rx="5" fill="#fff"/>
+    <rect x="875" y="177" width="20" height="20" rx="5" fill="#bddeff"/>
+    <g fill="#101f3e" stroke-width="1.5">
+      <rect x="1087" y="42" width="139" height="54" rx="14" stroke="#427bc5"/>
+      <rect x="1087" y="137" width="139" height="54" rx="14" stroke="#7462c2"/>
+      <rect x="1087" y="232" width="139" height="54" rx="14" stroke="#228e85"/>
+    </g>
+    <use href="#node" x="1087" y="69" color="#75bfff"/>
+    <use href="#node" x="1087" y="164" color="#a596ff"/>
+    <use href="#node" x="1087" y="259" color="#59dfc0"/>
+    <g font-family="Consolas,Menlo,monospace" font-size="23" font-weight="600" text-anchor="middle" letter-spacing="1">
+      <text x="1159" y="77" fill="#9ad7ff">:7890</text>
+      <text x="1159" y="172" fill="#c3b7ff">:7897</text>
+      <text x="1159" y="267" fill="#7de7cc">DIRECT</text>
+    </g>
+  </g>
+</svg>

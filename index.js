@@ -1,9 +1,9 @@
 /**
- * dsh-model-proxy Host half: routes model inference calls through the HTTP
+ * dsh-model-proxy-router Host half: routes model inference calls through the HTTP
  * proxy configured for their provider/model while leaving every other
  * outbound request on the process's existing dispatcher.
  *
- * @module dsh-model-proxy
+ * @module dsh-model-proxy-router
  */
 
 import Schema from '@deepseek-ai/schemastery'
@@ -52,7 +52,7 @@ export function apply(ctx, config) {
       history.clear()
       return router.uninstall(() => transport.dispose())
     }
-  }, 'dsh-model-proxy: routing dispatcher')
+  }, 'dsh-model-proxy-router: routing dispatcher')
 
   // Cordis validates a volatile candidate before publishing its references.
   // Reject the entire edit here so a bad destination cannot replace live rules.
