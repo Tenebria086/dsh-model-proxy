@@ -1,5 +1,7 @@
 # dsh-model-proxy — 模型代理端口
 
+[下载离线安装包](https://github.com/Tenebria086/dsh-model-proxy/releases/latest) · [安装说明](#安装) · [MIT 许可证](./LICENSE)
+
 按 **提供商 / 模型** 为 DeepSeek Harness（DSH）的模型推理请求指定不同的 HTTP 代理主机与端口。例如让 `openai` 走 `127.0.0.1:44428`，而其他模型保持直连或走各自端口。
 
 ## v1.1.0 路由工具
@@ -49,17 +51,17 @@
 - 内置默认规则：`openai → 127.0.0.1:44428`（可在设置页改成你的代理端口，或点“恢复默认”还原）。
 - 草稿保护：未保存的修改会保留在当前浏览器标签页的 `sessionStorage` 中，关闭设置面板或切换页面后重新进入会恢复草稿；关闭/刷新页面时浏览器会提示未保存更改。
 
-## 安装（本地目录 / 压缩包）
+## 安装
 
-**离线安装包** `dsh-model-proxy-v1.1.0.zip` 自带运行所需的 `node_modules`，包括 `undici 8.12.4`、`@deepseek-ai/schemastery 3.21.0` 及其传递依赖。请保留这些文件。
+在 [GitHub Releases](https://github.com/Tenebria086/dsh-model-proxy/releases/latest) 下载 **离线安装包** `dsh-model-proxy-v1.1.1.zip`。压缩包自带运行所需的 `node_modules`，包括 `undici 8.12.4`、`@deepseek-ai/schemastery 3.21.0` 及其传递依赖。请保留这些文件。
 
 **从 Git 仓库或 GitHub 自动生成的源码包安装** 时，先在项目根目录运行 `pnpm install --prod --frozen-lockfile`。若还要运行测试，请按文末“验证”一节安装开发依赖。
 
 1. 将压缩包里的 `dsh-model-proxy` 文件夹解压到一个固定位置，例如 `D:\dsh-plugins\dsh-model-proxy`。DSH 以 `link:` 链接方式记录本地插件，安装后不要删除或移动该目录。
 2. 打开 DSH 侧边栏 **插件 / Plugins** → 右上角 **Add plugin / 添加插件**（或下拉箭头里的 **Install a third-party plugin**）。
 3. 在包名字段填入该文件夹的**绝对路径**（例如 `D:\dsh-plugins\dsh-model-proxy`），点 **Install**；安装完成后点 **Enable now**（或稍后在列表里打开开关）。
-4. 对方的 DSH 版本需满足 `engines.dsh: ^0.4.0-rc.1`（0.4.0 系列，`0.4.0-rc.1` 及以上、`0.5.0` 以下）。
-5. 插件不携带任何 API Key 或本机配置；朋友安装后请到 **设置 → 模型代理** 把默认端口 `44428` 改成自己的代理端口并保存。
+4. DSH 版本需满足 `engines.dsh: ^0.4.0-rc.1`。
+5. 插件不携带 API Key。安装后请到 **设置 → 模型代理** 检查默认端口 `44428`，按本机代理软件的监听端口调整并保存。
 
 ## 使用
 
@@ -117,3 +119,7 @@ pnpm test
 测试覆盖规则编译、优先级、严格保护、嵌套调用、并发与惰性流、连接池回收、插件卸载与重新启用，以及设置页渲染、输入、草稿恢复和写入冲突。`test/network.test.mjs` 使用本机 CONNECT 隧道、HTTPS 和 WSS 验证传输路径。仓库测试模拟宿主适配器边界，不依赖本机安装 DSH。
 
 `test/probe.test.mjs` 覆盖本机代理成功、拒绝、认证、超时、取消及连接回收。`test/diagnostics.test.mjs` 验证权限、目录读取、草稿隔离、日志生命周期和信息过滤。网络测试还将 80 次并发请求的实际路径与预览、日志逐一核对。
+
+## 开源许可
+
+本项目由 Tenebria086 开发，采用 [MIT 许可证](./LICENSE)。离线安装包内的第三方依赖保留各自的版权声明和许可证，详见对应依赖目录。
